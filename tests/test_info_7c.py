@@ -228,3 +228,34 @@ class TestReferensiVeloka:
         data = m.map_uat_to_lampiran({"Transfer VA": rows}, profile=m.PRODUCT_PROFILES["FT_VA"],
                                      pakai_referensi_notes=False)
         assert [r["notes"] for rs in data.values() for r in rs if r] == [""]
+
+
+class TestCashbackBukanApi:
+    """Cashback yang terbaca di bawah section SKNBI tidak boleh masuk/menimpa API SKN."""
+
+    def _row(self, no, modul, langkah, hasil="Berhasil"):
+        return {"nomor_kasus_tes": no, "langkah_tes": langkah, "hasil_aktual": hasil,
+                "hasil_diharapkan": "", "nama_modul": modul,
+                "remarks": 'URL:\nhttps://x\n\nHeaders:\nA: b\n\nRequest Body:\n{"a":1}\n\nResponse:\n{"b":1}'}
+
+    def _skn(self, cashback_no):
+        rows = [self._row(f"6.{i}", "Any Service", f"Skenario SKN {i}") for i in range(1, 4)]
+        rows += [self._row(n, "Cashback", f"Cashback {n}", "Belum dites") for n in cashback_no]
+        data, w = m.map_uat_to_lampiran({"SKNBI Transfer": rows}, collect_warnings=True,
+                                        profile=m.PRODUCT_PROFILES["FT_VA"])
+        return data["API SKNBI Transfer"], w
+
+    @pytest.mark.parametrize("nomor", [("10.1", "10.2", "10.3"), ("1.1", "1.2", "1.3"),
+                                       ("6.1", "6.2", "6.3")])
+    def test_cashback_tidak_menimpa_skn(self, nomor):
+        skn, w = self._skn(nomor)
+        assert [r["scenario"] for r in skn[:3]] == ["Skenario SKN 1", "Skenario SKN 2", "Skenario SKN 3"]
+        assert all("cashback" not in (r or {}).get("service", "").lower() for r in skn)
+        assert len([x for x in w if "bukan bagian API" in x]) == 3
+
+    def test_saring_nomor_depan_beda(self):
+        rows = [{"nomor_kasus_tes": "6.1", "nama_modul": "A"}, {"nomor_kasus_tes": "6.2", "nama_modul": "A"},
+                {"nomor_kasus_tes": "10.1", "nama_modul": "B"}]
+        dipakai, dibuang = m._saring_case_section(rows)
+        assert [r["nomor_kasus_tes"] for r in dipakai] == ["6.1", "6.2"]
+        assert [r["nomor_kasus_tes"] for r in dibuang] == ["10.1"]

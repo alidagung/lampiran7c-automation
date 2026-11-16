@@ -830,6 +830,39 @@ def notes_dari_referensi(section, row, semua_na, referensi=None):
     return ""
 
 
+# Nama Modul yang BUKAN API dan tidak boleh masuk tabel API Lampiran 7C.
+MODUL_BUKAN_API = ("cashback",)
+
+
+def _nomor_depan(nomor_kasus_tes):
+    """'6.12' -> '6'; '' bila tidak berformat x.y."""
+    bagian = str(nomor_kasus_tes or "").strip().split(".")
+    return bagian[0].strip() if len(bagian) >= 2 and bagian[0].strip().isdigit() else ""
+
+
+def _saring_case_section(rows):
+    """
+    Pisahkan case milik section dari case 'nyasar':
+      - Nama Modul bukan API (mis. Cashback);
+      - nomor depan berbeda dari nomor depan mayoritas section
+        (mis. 10.1 di dalam section SKNBI 6.x).
+    Mengembalikan (rows_dipakai, rows_dibuang).
+    """
+    from collections import Counter
+    hitung = Counter(_nomor_depan(r.get("nomor_kasus_tes")) for r in rows)
+    hitung.pop("", None)
+    utama = hitung.most_common(1)[0][0] if hitung else ""
+    dipakai, dibuang = [], []
+    for r in rows:
+        modul = re.sub(r"\s+", " ", str(r.get("nama_modul") or "")).strip().lower()
+        depan = _nomor_depan(r.get("nomor_kasus_tes"))
+        if modul in MODUL_BUKAN_API or (utama and depan and depan != utama):
+            dibuang.append(r)
+        else:
+            dipakai.append(r)
+    return dipakai, dibuang
+
+
 def _format_headers(headers_raw):
     """
     Format blok Headers dari UAT Script ke format array Lampiran 7C.
@@ -1687,6 +1720,7 @@ def map_uat_to_lampiran(uat_data, collect_warnings=False, profile=None,
     # dengan nomor kasus SESUAI penomoran dokumen (mis. VA -> 6.x).
     pending_anomaly_checks = []
     pending_notes_ref = []      # case yang Notes-nya diambil dari referensi Veloka
+    case_dibuang = []           # (section UAT, row) yang bukan milik API tsb
 
     # Proses mapping berdasarkan urutan prioritas
     for uat_section, _, target_section, fill_empty_only in mapping_def:
@@ -1709,6 +1743,12 @@ def map_uat_to_lampiran(uat_data, collect_warnings=False, profile=None,
         # kosong (teks disalin apa adanya dari UAT Script).
         alasan_api = _alasan_level_api(rows)
         # Semua case API ini tidak dites? (syarat memakai alasan level API acuan)
+        # Buang case yang BUKAN milik API ini (mis. Cashback 10.x yang terbaca
+        # di bawah SKNBI 6.x karena tidak ada judul section) agar tidak menimpa
+        # case asli API (6.1-6.3).
+        rows, dibuang = _saring_case_section(rows)
+        for r in dibuang:
+            case_dibuang.append((uat_section, r))
         semua_na = bool(rows) and all(status_tidak_dites(r.get('hasil_aktual')) for r in rows)
 
         for row_data in rows:
@@ -1826,6 +1866,14 @@ def map_uat_to_lampiran(uat_data, collect_warnings=False, profile=None,
         if terisi and terisi.get("notes"):
             w = [x for x in w if "Remarks kosong (tidak ada alasan)" not in x]
         warnings.extend(w)
+
+    # Notifikasi: case yang tidak dimasukkan ke 7C karena bukan milik API-nya.
+    if not skip_warnings:
+        for uat_section, r in case_dibuang:
+            warnings.append(
+                f"Kasus {r.get('nomor_kasus_tes', '?')} ({r.get('nama_modul', '') or '-'}: "
+                f"{str(r.get('langkah_tes', '')).strip()[:40]}) terbaca di bawah section "
+                f"'{uat_section}' tetapi bukan bagian API tersebut — tidak dimasukkan ke Lampiran 7C.")
 
     # Satu notifikasi ringkas: Notes yang diisi dari referensi UAT Script Veloka.
     nomor_ref = []
