@@ -44,8 +44,8 @@ import lampiran7
 # KONSTANTA & PENGATURAN LOKAL
 # ============================================================
 
+# Jenis produk DIPILIH MANUAL oleh pengguna (tidak dideteksi otomatis).
 PRODUCT_OPTIONS = {
-    "Deteksi otomatis": "AUTO",
     "Fund Transfer & Virtual Account (VA/FT)": "FT_VA",
     "QRIS": "QRIS",
 }
@@ -458,10 +458,11 @@ with st.container(border=True):
                                          label_visibility="collapsed")
     with c_prod:
         product_label = st.selectbox(
-            "Jenis produk", options=list(PRODUCT_OPTIONS.keys()), index=0,
-            help="Biarkan 'Deteksi otomatis', atau paksa VA/FT / QRIS bila deteksi keliru.",
+            "Jenis produk *", options=list(PRODUCT_OPTIONS.keys()), index=None,
+            placeholder="Pilih jenis produk…", key="jenis_produk",
+            help="Wajib dipilih manual sesuai produk UAT Script (tidak dideteksi otomatis).",
         )
-    selected_product = PRODUCT_OPTIONS[product_label]
+    selected_product = PRODUCT_OPTIONS.get(product_label)
 
     analisa = None
     sig = None
@@ -469,7 +470,7 @@ with st.container(border=True):
         file_bytes = uploaded_file.getvalue()
         sig = f"{uploaded_file.name}|{len(file_bytes)}|{selected_product}"
         analisa = analisa_uat(file_bytes)
-        produk = selected_product if selected_product != "AUTO" else analisa["produk"]
+        produk = selected_product
         if not analisa["ok"]:
             st.error("File tidak dapat dibaca sebagai UAT Script. Pastikan sheet **UAT Script** ada.")
             with st.expander("Detail teknis"):
@@ -486,10 +487,18 @@ with st.container(border=True):
             )
             st.caption(f"📊 {analisa['jumlah_section']} section · {analisa['jumlah_case']} case terbaca "
                        f"dari **{uploaded_file.name}**")
+            if produk is None:
+                st.warning("👆 Pilih **Jenis produk** terlebih dahulu (VA/FT atau QRIS).")
+            elif analisa["produk"] and analisa["produk"] != produk:
+                # Hanya pemberitahuan — pilihan pengguna TIDAK diubah.
+                st.warning(f"⚠️ Isi UAT Script terlihat seperti produk "
+                           f"**{PRODUCT_LABEL.get(analisa['produk'], analisa['produk'])}**, tetapi yang dipilih "
+                           f"**{PRODUCT_LABEL.get(produk, produk)}**. Dokumen tetap dibuat sesuai pilihan — "
+                           f"mohon pastikan pilihan sudah benar.")
     else:
         produk = None
 
-file_ok = analisa is not None and analisa["ok"]
+file_ok = analisa is not None and analisa["ok"] and produk is not None
 lampiran_5_6 = file_ok and produk in lampiran5.PRODUK_DIDUKUNG
 
 # --- Sidebar: data mitra (berbeda tiap mitra) ---
@@ -532,7 +541,7 @@ with st.container(border=True):
     judul_langkah(2, "Validasi API & data mitra",
                   "Sub API yang digunakan dideteksi otomatis dari UAT Script, untuk Lampiran 5B, 6B & 7B.")
     if not file_ok:
-        st.info("⬆️ Unggah UAT Script terlebih dahulu.")
+        st.info("⬆ Unggah UAT Script dan pilih **Jenis produk** terlebih dahulu.")
     elif not lampiran_5_6:
         st.info("ℹ️ Produk **QRIS**: Lampiran 5A/5B, 6A/6B & 7A/7B belum tersedia (daftar Sub API QRIS belum ada). "
                 "Lampiran 7C & UAT Result tetap dibuat.")
