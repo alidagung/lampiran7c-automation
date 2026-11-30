@@ -259,3 +259,34 @@ class TestCashbackBukanApi:
         dipakai, dibuang = m._saring_case_section(rows)
         assert [r["nomor_kasus_tes"] for r in dipakai] == ["6.1", "6.2"]
         assert [r["nomor_kasus_tes"] for r in dibuang] == ["10.1"]
+
+
+class TestNotifBerhasilTapiRemarkTidakDites:
+    def _w(self, hasil, remarks, no="7.11"):
+        return m.detect_anomalies({"nomor_kasus_tes": no, "hasil_aktual": hasil, "remarks": remarks})
+
+    @pytest.mark.parametrize("remarks", [
+        "Tidak ditest karena sudah ada validasi saat inquiry",
+        "Tidak di test karena mitra tidak menggunakan X",
+        "tidak dites", "Belum di-test, menunggu mitra"])
+    def test_notifikasi_muncul(self, remarks):
+        w = self._w("Berhasil", remarks)
+        assert len(w) == 1 and "7.11" in w[0] and "seharusnya 'Tidak dites'" in w[0]
+
+    def test_log_normal_tidak_dinotif(self):
+        log = 'URL:\nhttps://x\n\nHeaders:\nA: b\n\nRequest Body:\n{"a":1}\n\nResponse:\n{"b":1}'
+        assert not [x for x in self._w("Berhasil", log) if "seharusnya" in x]
+
+    def test_catatan_lain_tidak_dinotif_sebagai_tidak_dites(self):
+        w = self._w("Berhasil", "Mengacu pada transaksi intrabank script 2.9")
+        assert not [x for x in w if "seharusnya" in x]
+
+    def test_nomor_ikut_penomoran_7c_dan_data_tidak_berubah(self):
+        rows = [{"nomor_kasus_tes": "7.11", "langkah_tes": "x", "hasil_aktual": "Berhasil",
+                 "hasil_diharapkan": "", "nama_modul": "Inquiry",
+                 "remarks": "Tidak ditest karena sudah ada validasi saat inquiry"}]
+        data, w = m.map_uat_to_lampiran({"Transfer VA": rows}, collect_warnings=True,
+                                        profile=m.PRODUCT_PROFILES["FT_VA"])
+        r = [x for rs in data.values() for x in rs if x][0]
+        assert r["result"] == "PASS"
+        assert any(x.startswith("Kasus 1.11:") and "seharusnya" in x for x in w)

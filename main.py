@@ -730,6 +730,11 @@ def kategori_status(hasil_aktual):
     return None
 
 
+# Remarks berisi alasan tidak/belum dites: "Tidak ditest karena ...", "Tidak di test", "Belum dites" ...
+_RE_REMARK_TIDAK_DITES = re.compile(
+    r"\b(tidak|tdk|belum|blm)\s*di\s*-?\s*(tes|test|testing)\b|\bnot\s+tested\b", re.IGNORECASE)
+
+
 def status_menunggu(hasil_aktual):
     """True untuk Siap dites / Butuh konfirmasi (log di Remarks tetap dilampirkan)."""
     s = _norm_status(hasil_aktual)
@@ -1546,6 +1551,17 @@ def detect_anomalies(row_data, display_no=None, request_mode="default"):
 
     if not remarks.strip() or remarks.strip().lower() == "none":
         warnings.append(f"Kasus {kasus}: hasil 'Berhasil' tetapi kolom Remarks kosong.")
+        return warnings
+
+    # Status 'Berhasil' tetapi Remarks berisi alasan tidak dites (bukan log)
+    # -> kemungkinan Hasil Aktual salah isi. Hanya notifikasi; data tidak diubah.
+    if _RE_REMARK_TIDAK_DITES.search(remarks) and not _remark_berisi_log(remarks):
+        ringkas = re.sub(r"\s+", " ", remarks.strip())[:80]
+        status_asli = str(row_data.get('hasil_aktual', '')).strip()
+        warnings.append(
+            f"Kasus {kasus}: Hasil Aktual '{status_asli}' tetapi "
+            f"Remarks berisi \"{ringkas}\" — sepertinya "
+            f"seharusnya 'Tidak dites'. Mohon cek UAT Script (Remarks saat ini masuk ke kolom Request).")
         return warnings
 
     text = _fix_response_label(remarks.replace("\r\n", "\n").replace("\r", "\n"))
