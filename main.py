@@ -2395,10 +2395,13 @@ def _build_uat_result_case_text(remarks_text, request_mode="default"):
             lines_out.append("URL :")
             lines_out.extend(url.split("\n"))
         if headers_list:
-            lines_out.append("Header :" + "[" + ", ".join(headers_list) + "]")
+            # Beautify: satu header per baris (value apa adanya).
+            lines_out.append("Header :")
+            lines_out.extend(_format_headers("\n".join(headers_list)).split("\n"))
         if body:
+            # Beautify JSON Request (token/value tidak diubah).
             lines_out.append("Request:")
-            lines_out.append(_compress_json(body))
+            lines_out.extend(_pretty_json(body).split("\n"))
         if resp_raw:
             lines_out.append("Response :")
             lines_out.append(_compress_response(resp_raw))
@@ -2418,10 +2421,13 @@ def _build_uat_result_case_text(remarks_text, request_mode="default"):
         lines_out.append("URL :")
         lines_out.extend(url_raw.split("\n"))
     if headers_raw:
-        lines_out.append("Header :" + _compress_headers_inline(headers_raw))
+        # Beautify: satu header per baris (value apa adanya), sama dengan 7C.
+        lines_out.append("Header :")
+        lines_out.extend(_format_headers(headers_raw).split("\n"))
     if body_raw:
+        # Beautify JSON Request (token/value tidak diubah), sama dengan 7C.
         lines_out.append("Request:")
-        lines_out.append(_compress_json(body_raw))
+        lines_out.extend(_pretty_json(body_raw).split("\n"))
     if response_raw:
         lines_out.append("Response :")
         lines_out.append(_compress_response(response_raw))
@@ -2438,8 +2444,8 @@ def _add_case_body(doc, remarks_text, request_mode="default", tidak_dites=False)
     Tulis isi satu case ke dokumen UAT Result, font Calibri 10.
 
     - Jika tidak_dites: tampilkan teks Remark apa adanya (alasan tidak dites).
-    - Selain itu: susun dengan aturan compress (URL biarkan, Header & body
-      di-compress) via _build_uat_result_case_text.
+    - Selain itu: URL apa adanya, Header & Request Body di-beautify (satu
+      baris per item), Response di-compress via _build_uat_result_case_text.
     """
     if tidak_dites:
         # Alasan "Tidak dites" dijadikan SATU baris/paragraf yang mengalir:

@@ -45,15 +45,15 @@ class TestCompress:
         out = _compress_headers_inline(raw)
         assert out == '[Content-Type=application/json, "Authorization=Bearer xyz"]'
 
-    def test_body_dan_response_dicompress(self):
+    def test_header_dan_body_beautify_response_compress(self):
         lines = _build_uat_result_case_text(REMARKS_VA)
         joined = "\n".join(lines)
-        # URL tetap ada barisnya
         assert "URL :" in joined
-        # Header jadi satu baris
-        assert 'Header :[Content-Type=application/json, "Authorization=Bearer xyz"]' in joined
-        # Body & Response compress (tanpa newline dalam JSON)
-        assert '{"accountNo":"123"}' in joined
+        # Header & Request Body: beautify (satu item per baris)
+        assert ('Header :\n[\n  "Content-Type=application/json",\n'
+                '  "Authorization=Bearer xyz"\n]') in joined
+        assert 'Request:\n{\n  "accountNo": "123"\n}' in joined
+        # Response tetap 1 baris
         assert '{"responseCode":"2001100"}' in joined
 
 
