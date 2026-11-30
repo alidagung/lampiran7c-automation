@@ -1022,6 +1022,10 @@ def _pretty_json(raw):
     try:
         _json_loads_toleran(raw)
     except (ValueError, TypeError):
+        # JSON tidak valid tapi berbentuk JSON -> tetap disusun ke bawah secara
+        # aman (isi tidak diubah). Teks bukan JSON dibiarkan apa adanya.
+        if raw[0] in "{[":
+            return _pretty_json_rusak(raw)
         return raw
 
     toks = _json_tokens(raw)
@@ -1048,6 +1052,75 @@ def _pretty_json(raw):
         else:
             out.append(t)
     return "".join(out)
+
+
+def _pretty_json_rusak(raw):
+    """
+    Susun ke bawah (indentasi 2 spasi) teks berbentuk JSON yang TIDAK valid,
+    mis. koma di akhir {"a":"1",} atau kutip tunggal {'a':'1'}.
+    ISI TIDAK DIUBAH: semua karakter selain spasi/enter di luar teks berkutip
+    tetap sama & berurutan; teks di dalam kutip ("..." / '...') tidak disentuh.
+    """
+    out, indent = [], 0
+    i, n = 0, len(raw)
+
+    def baris_baru():
+        while out and out[-1] == " ":
+            out.pop()
+        # Hindari baris kosong (mis. koma di akhir lalu '}'): ganti indent sebelumnya.
+        if out and out[-1].startswith("\n") and not out[-1].strip():
+            out.pop()
+        out.append("\n" + "  " * max(indent, 0))
+
+    while i < n:
+        ch = raw[i]
+        if ch in "\"'":
+            j = i + 1
+            while j < n:
+                if raw[j] == "\\":
+                    j += 2
+                    continue
+                if raw[j] == ch:
+                    break
+                j += 1
+            out.append(raw[i:j + 1])
+            i = j + 1
+            continue
+        if ch.isspace():
+            j = i
+            while j < n and raw[j].isspace():
+                j += 1
+            sebelum = out[-1][-1] if out and out[-1] else ""
+            sesudah = raw[j] if j < n else ""
+            if sebelum and sesudah and sebelum not in "{}[],: \n" and sesudah not in "{}[],:":
+                out.append(" ")          # spasi di antara dua kata biasa
+            i = j
+            continue
+        if ch in "{[":
+            # container kosong {} / [] tetap satu baris
+            j = i + 1
+            while j < n and raw[j].isspace():
+                j += 1
+            if j < n and raw[j] == ("}" if ch == "{" else "]"):
+                out.append(ch + raw[j])
+                i = j + 1
+                continue
+            out.append(ch)
+            indent += 1
+            baris_baru()
+        elif ch in "}]":
+            indent -= 1
+            baris_baru()
+            out.append(ch)
+        elif ch == ",":
+            out.append(",")
+            baris_baru()
+        elif ch == ":":
+            out.append(": ")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out).strip()
 
 
 def _rapatkan_json_rusak(raw):

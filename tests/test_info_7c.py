@@ -290,3 +290,48 @@ class TestNotifBerhasilTapiRemarkTidakDites:
         r = [x for rs in data.values() for x in rs if x][0]
         assert r["result"] == "PASS"
         assert any(x.startswith("Kasus 1.11:") and "seharusnya" in x for x in w)
+
+
+class TestBeautifyJsonRusak:
+    """Request Body JSON tidak valid tetap disusun ke bawah; isi tidak berubah."""
+
+    @staticmethod
+    def _inti(t):
+        out, i = [], 0
+        while i < len(t):
+            c = t[i]
+            if c in "\"'":
+                j = i + 1
+                while j < len(t) and t[j] != c:
+                    j += 2 if t[j] == "\\" else 1
+                out.append(t[i:j + 1]); i = j + 1
+            elif c.isspace():
+                i += 1
+            else:
+                out.append(c); i += 1
+        return "".join(out)
+
+    @pytest.mark.parametrize("raw", [
+        '{"a":"1","b":"2",}',
+        "{'a':'1','b':'2'}",
+        '{"amount":{"value":"10.00","currency":"IDR",},"x":[1,2,]}',
+        '{"a": "teks  dua spasi, koma: {x}" "b":1}',
+        '[{"a":1},{"b":2},]',
+    ])
+    def test_disusun_ke_bawah_isi_sama(self, raw):
+        out = m._pretty_json(raw)
+        assert "\n  " in out
+        assert self._inti(out) == self._inti(raw)
+        assert "\n\n" not in out and "\n  \n" not in out
+
+    def test_teks_dalam_kutip_tidak_disentuh(self):
+        out = m._pretty_json('{"a": "x  y, z: {w}",}')
+        assert '"x  y, z: {w}"' in out
+
+    def test_bukan_json_apa_adanya(self):
+        assert m._pretty_json("bukan json  sama sekali") == "bukan json  sama sekali"
+
+    def test_di_7c_request_body_rusak_beautify(self):
+        t = 'URL:\nhttps://x\n\nHeaders:\nA: b\n\nRequest Body:\n{"a":"1","b":"2",}\n\nResponse:\n{"ok":1}'
+        req, _ = m.split_request_response(t)
+        assert 'Request Body:\n{\n  "a": "1",\n  "b": "2",\n}' in req

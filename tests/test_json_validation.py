@@ -1,6 +1,6 @@
 """
 Aturan: isi JSON tidak boleh diubah; spasi/enter tidak divalidasi; JSON rusak
-tetap tampil persis seperti sumber, sedangkan notifikasi tetap diberikan.
+tetap disusun (beautify) tanpa mengubah isi, dan notifikasi tetap diberikan.
 """
 import sys
 import os
@@ -22,7 +22,8 @@ class TestIsiJsonTidakBerubah:
     def test_json_rusak_dirapatkan_tanpa_ubah_isi(self):
         rusak = '{\n  "a": 1\n  "b": 2\n}'   # kurang koma
         assert _compress_json(rusak) == '{"a":1 "b":2}'      # enter hilang, isi tetap
-        assert _pretty_json(rusak) == rusak
+        # Beautify tetap jalan (isi tidak berubah; hanya enter/indentasi diatur)
+        assert _pretty_json(rusak) == '{\n  "a": 1 "b": 2\n}'
 
     def test_json_rusak_isi_string_tidak_disentuh(self):
         rusak = '{ "a": "x   y",\n "b" : 1 } {"c":2}'
