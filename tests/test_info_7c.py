@@ -75,7 +75,7 @@ class TestSiapDitesButuhKonfirmasi:
         uat = {"Balance Services": [{
             "nomor_kasus_tes": "1.1", "langkah_tes": "x", "hasil_aktual": hasil,
             "hasil_diharapkan": "", "nama_modul": "Balance Inquiry", "remarks": remarks}]}
-        data = m.map_uat_to_lampiran(uat, profile=m.PRODUCT_PROFILES["FT_VA"])
+        data = m.map_uat_to_lampiran(uat, profile=m.PRODUCT_PROFILES["FT_VA"], sembunyikan_api_tidak_digunakan=False)
         return next(r for rows in data.values() for r in rows if r)
 
     @pytest.mark.parametrize("hasil", ["Siap dites", "Butuh konfirmasi"])
@@ -130,7 +130,7 @@ class TestAlasanLevelApi:
 
     def _notes(self, rows):
         data, w = m.map_uat_to_lampiran({"Balance Services": rows}, collect_warnings=True,
-                                        profile=m.PRODUCT_PROFILES["FT_VA"])
+                                        profile=m.PRODUCT_PROFILES["FT_VA"], sembunyikan_api_tidak_digunakan=False)
         r = data["API Balance Inquiry"]
         return [x["notes"] for x in r[:3]], w
 
@@ -217,7 +217,7 @@ class TestReferensiVeloka:
                  "hasil_diharapkan": "", "nama_modul": "Inquiry", "remarks": ""}
                 for i, l in [(1, "Access Token Invalid"), (11, "Input no Virtual Account tidak terdaftar")]]
         data, w = m.map_uat_to_lampiran({"Transfer VA": rows}, collect_warnings=True,
-                                        profile=m.PRODUCT_PROFILES["FT_VA"])
+                                        profile=m.PRODUCT_PROFILES["FT_VA"], sembunyikan_api_tidak_digunakan=False)
         notes = [r["notes"] for rows_ in data.values() for r in rows_ if r]
         assert all(notes) and len(notes) == 2
         assert any("referensi UAT Script Veloka" in x for x in w)
@@ -226,7 +226,7 @@ class TestReferensiVeloka:
         rows = [{"nomor_kasus_tes": "7.11", "langkah_tes": "Input no Virtual Account tidak terdaftar",
                  "hasil_aktual": "Tidak dites", "hasil_diharapkan": "", "nama_modul": "Inquiry", "remarks": ""}]
         data = m.map_uat_to_lampiran({"Transfer VA": rows}, profile=m.PRODUCT_PROFILES["FT_VA"],
-                                     pakai_referensi_notes=False)
+                                     pakai_referensi_notes=False, sembunyikan_api_tidak_digunakan=False)
         assert [r["notes"] for rs in data.values() for r in rs if r] == [""]
 
 
@@ -242,7 +242,7 @@ class TestCashbackBukanApi:
         rows = [self._row(f"6.{i}", "Any Service", f"Skenario SKN {i}") for i in range(1, 4)]
         rows += [self._row(n, "Cashback", f"Cashback {n}", "Belum dites") for n in cashback_no]
         data, w = m.map_uat_to_lampiran({"SKNBI Transfer": rows}, collect_warnings=True,
-                                        profile=m.PRODUCT_PROFILES["FT_VA"])
+                                        profile=m.PRODUCT_PROFILES["FT_VA"], sembunyikan_api_tidak_digunakan=False)
         return data["API SKNBI Transfer"], w
 
     @pytest.mark.parametrize("nomor", [("10.1", "10.2", "10.3"), ("1.1", "1.2", "1.3"),
@@ -286,7 +286,7 @@ class TestNotifBerhasilTapiRemarkTidakDites:
                  "hasil_diharapkan": "", "nama_modul": "Inquiry",
                  "remarks": "Tidak ditest karena sudah ada validasi saat inquiry"}]
         data, w = m.map_uat_to_lampiran({"Transfer VA": rows}, collect_warnings=True,
-                                        profile=m.PRODUCT_PROFILES["FT_VA"])
+                                        profile=m.PRODUCT_PROFILES["FT_VA"], sembunyikan_api_tidak_digunakan=False)
         r = [x for rs in data.values() for x in rs if x][0]
         assert r["result"] == "PASS"
         assert any(x.startswith("Kasus 1.11:") and "seharusnya" in x for x in w)
@@ -451,3 +451,34 @@ class TestRevisiKutipMiring:
         t = f'URL:\nhttps://x\n\nHeaders:\nA: b\n\nRequest Body:\n{self.BODY}\n\nResponse:\n{{"b":1}}'
         w = m.detect_anomalies({"nomor_kasus_tes": "1.6", "hasil_aktual": "Berhasil", "remarks": t})
         assert [x for x in w if x.startswith("Kasus 1.6: DIREVISI - Request Body: 6 tanda")]
+
+
+class TestSembunyikanApiTidakDigunakan:
+    def _row(self, no, hasil):
+        return {"nomor_kasus_tes": no, "langkah_tes": f"skenario {no}", "hasil_aktual": hasil,
+                "hasil_diharapkan": "", "nama_modul": "X",
+                "remarks": 'URL:\nhttps://x\n\nHeaders:\nA: b\n\nRequest Body:\n{"a":1}\n\nResponse:\n{"b":1}'
+                if hasil == "Berhasil" else "Tidak dites karena Mitra tidak menggunakan X"}
+
+    def _uat(self):
+        return {"Balance Services": [self._row("1.1", "Berhasil")],
+                "Intrabank Transfer": [self._row(f"2.{i}", "Tidak dites") for i in range(1, 4)],
+                "Interbank Transfer": [self._row("3.1", "Berhasil"), self._row("3.2", "Tidak dites")]}
+
+    def test_api_semua_tidak_dites_hilang_dari_7c(self):
+        doc = m.build_lampiran_document(m.map_uat_to_lampiran(self._uat(), profile=m.PRODUCT_PROFILES["FT_VA"]),
+                                        profile=m.PRODUCT_PROFILES["FT_VA"], pengguna_layanan="PT A")
+        teks = "\n".join(p.text for p in doc.paragraphs)
+        assert "Intrabank Transfer" not in teks
+        assert teks.count("Nama Layanan API") == 2 and len(doc.tables) == 2
+        # API yang masih punya case dites tetap tampil (termasuk baris N/A-nya)
+        assert [r.cells[0].text for r in doc.tables[1].rows[1:]] == ["2.1", "2.2"]
+
+    def test_notifikasi(self):
+        _, w = m.map_uat_to_lampiran(self._uat(), collect_warnings=True, profile=m.PRODUCT_PROFILES["FT_VA"])
+        assert any("'Intrabank Transfer' tidak digunakan (semua 3 case" in x for x in w)
+
+    def test_bisa_dimatikan(self):
+        d = m.map_uat_to_lampiran(self._uat(), profile=m.PRODUCT_PROFILES["FT_VA"],
+                                  sembunyikan_api_tidak_digunakan=False)
+        assert sum(r is not None for r in d["Intrabank Transfer"]) == 3

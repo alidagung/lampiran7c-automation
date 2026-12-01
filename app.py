@@ -794,7 +794,8 @@ with st.container(border=True):
         stats = hasil["stats"] or {}
         semua_warns = hasil["warnings"] or []
         revisi = [w for w in semua_warns if "DIREVISI" in w]
-        warns = [w for w in semua_warns if "DIREVISI" not in w]
+        api_tidak = [w for w in semua_warns if "tidak ditampilkan di Lampiran 7C" in w]
+        warns = [w for w in semua_warns if w not in revisi and w not in api_tidak]
         tot_pass = sum(d.get("PASS", 0) for d in status.values())
         tot_fail = sum(d.get("NOT PASS", 0) for d in status.values())
         tot_na = sum(d.get("N/A", 0) for d in status.values())
@@ -812,6 +813,10 @@ with st.container(border=True):
             stat_card("N/A", tot_na, "na")
         st.write("")
 
+        if api_tidak:
+            st.info(f"🙈 **{len(api_tidak)} API tidak digunakan** (semua case tidak dites) — tabel & "
+                    f"keterangannya tidak ditampilkan di Lampiran 7C:\n\n"
+                    + "\n".join(f"- {w.split(\"'\")[1]}" for w in api_tidak))
         if revisi:
             st.warning(f"✏️ **{len(revisi)} bagian direvisi otomatis** (hanya tanda kutip miring “ ” → \" "
                        f"agar JSON valid; isi lain tidak diubah). Mohon perbaiki juga di UAT Script:")

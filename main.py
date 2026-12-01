@@ -1958,7 +1958,7 @@ def _iter_header_items(headers_raw):
 
 
 def map_uat_to_lampiran(uat_data, collect_warnings=False, profile=None,
-                        pakai_referensi_notes=True):
+                        pakai_referensi_notes=True, sembunyikan_api_tidak_digunakan=True):
     """
     Map data dari UAT Script ke struktur Lampiran 7C.
 
@@ -2118,6 +2118,18 @@ def map_uat_to_lampiran(uat_data, collect_warnings=False, profile=None,
                 'notes': notes,
             }
 
+    # API yang TIDAK DIGUNAKAN (semua case-nya N/A / tidak dites) tidak
+    # ditampilkan di Lampiran 7C: blok info (Nama Penyedia/Pengguna/Layanan
+    # API/Tanggal) & tabelnya dihilangkan. Penomoran section berikutnya ikut
+    # bergeser (sama seperti section yang tidak dipindah ke 7C).
+    api_disembunyikan = []
+    if sembunyikan_api_tidak_digunakan:
+        for section_name, _count in sections_def:
+            baris = [r for r in lampiran_data.get(section_name, []) if r is not None]
+            if baris and all(str(r.get("result", "")).strip().upper() == "N/A" for r in baris):
+                api_disembunyikan.append((section_name, len(baris)))
+                lampiran_data[section_name] = [None] * len(lampiran_data[section_name])
+
     renumber = profile.get("renumber", True)
 
     # Hitung prefix Lampiran 7C per section BERDASARKAN urutan section yang
@@ -2162,6 +2174,11 @@ def map_uat_to_lampiran(uat_data, collect_warnings=False, profile=None,
                 f"Kasus {r.get('nomor_kasus_tes', '?')} ({r.get('nama_modul', '') or '-'}: "
                 f"{str(r.get('langkah_tes', '')).strip()[:40]}) terbaca di bawah section "
                 f"'{uat_section}' tetapi bukan bagian API tersebut — tidak dimasukkan ke Lampiran 7C.")
+
+    for section_name, n in api_disembunyikan:
+        warnings.append(
+            f"API '{section_name}' tidak digunakan (semua {n} case tidak dites/N/A) - "
+            f"tabel & keterangannya tidak ditampilkan di Lampiran 7C.")
 
     # Satu notifikasi ringkas: Notes yang diisi dari referensi UAT Script Veloka.
     nomor_ref = []

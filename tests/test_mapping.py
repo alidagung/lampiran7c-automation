@@ -67,7 +67,7 @@ class TestMapUatToLampiran:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         assert result["API Balance Inquiry"][0] is not None
         assert result["API Balance Inquiry"][1] is not None
@@ -97,7 +97,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         row = result["API Balance Inquiry"][0]
         assert row is not None
@@ -123,7 +123,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         row = result["API Virtual Account"][0]
         assert row is not None
@@ -140,7 +140,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         row = result["Intrabank Transfer"][0]
         assert row is not None
@@ -170,7 +170,7 @@ Response:
             ],
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         # Row 1 (index 0): diisi oleh skenario 3
         assert result["Interbank Transfer"][0] is not None
@@ -209,7 +209,7 @@ Response:
             ],
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         # Row 1 (index 0): diisi oleh skenario 7
         assert result["API Virtual Account"][0] is not None
@@ -235,7 +235,7 @@ Response:
             "Transfer VA Prima": [self._make_row("8.1", remarks="prima 1")],
             "Transfer VA BI FAST": [self._make_row("9.1", remarks="bifast 1")],
         }
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
         assert all(r is None for r in result["API Virtual Account"])
 
     def test_tidak_dites_handling(self):
@@ -247,7 +247,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         assert result["API Balance Inquiry"][0] is not None
         assert result["API Balance Inquiry"][0]['request'] == ""
@@ -266,7 +266,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         assert result["API Balance Inquiry"][0] is not None
         assert result["API Balance Inquiry"][0]['request'] == ""
@@ -283,7 +283,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         row = result["API Balance Inquiry"][0]
         assert row is not None
@@ -300,7 +300,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         assert result["API Balance Inquiry"][0] is not None
         assert result["API Balance Inquiry"][0]['request'] == ""
@@ -314,7 +314,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         assert result["API Balance Inquiry"][0] is not None
         # Seluruh Remarks masuk ke Request
@@ -324,7 +324,7 @@ Response:
 
     def test_empty_uat_data(self):
         """Test dengan data UAT kosong."""
-        result = map_uat_to_lampiran({})
+        result = map_uat_to_lampiran({}, sembunyikan_api_tidak_digunakan=False)
 
         # Semua section harus ada tapi kosong (filled with None)
         for section_name, count in LAMPIRAN_SECTIONS:
@@ -341,7 +341,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         assert result["API Balance Inquiry"][0] is not None  # 1.1 valid
         # 1.99 should be ignored since Balance only has 11 rows
@@ -356,7 +356,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         assert result["API SKNBI Transfer"][0] is not None
         assert result["API SKNBI Transfer"][4] is not None
@@ -365,7 +365,7 @@ Response:
 
     def test_section_initialization(self):
         """Test bahwa semua section diinisialisasi dengan jumlah row yang benar."""
-        result = map_uat_to_lampiran({})
+        result = map_uat_to_lampiran({}, sembunyikan_api_tidak_digunakan=False)
 
         assert len(result["API Balance Inquiry"]) == 11
         assert len(result["Intrabank Transfer"]) == 12
@@ -389,7 +389,7 @@ Response:
             ]
         }
 
-        result = map_uat_to_lampiran(uat_data)
+        result = map_uat_to_lampiran(uat_data, sembunyikan_api_tidak_digunakan=False)
 
         row = result["API Balance Inquiry"][0]
         assert row is not None
