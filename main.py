@@ -137,7 +137,6 @@ FT_VA_SECTIONS = [
     ("API Balance Inquiry", 11),
     ("Intrabank Transfer", 12),
     ("Interbank Transfer", 13),
-    ("Interbank Transfer via BI FAST", 13),
     ("API RTGS Transfer", 13),
     ("API SKNBI Transfer", 13),
     ("API Virtual Account", 33),
@@ -147,15 +146,14 @@ FT_VA_MAPPING = [
     ("Balance Services", "1", "API Balance Inquiry", False),
     ("Intrabank Transfer", "2", "Intrabank Transfer", False),
     ("Interbank Transfer", "3", "Interbank Transfer", False),
-    # "Interbank Transfer via BI FAST" (skenario 4.x) DIPINDAHKAN ke Lampiran 7C
-    # (keputusan user). Bila tidak digunakan (semua tidak dites) -> disembunyikan.
-    ("Interbank Transfer via BI FAST", "4", "Interbank Transfer via BI FAST", False),
+    # Catatan: "Interbank Transfer via BI FAST" (skenario 4.x) SENGAJA TIDAK
+    # dipindahkan ke Lampiran 7C sesuai keputusan bisnis.
     ("RTGS Transfer", "5", "API RTGS Transfer", False),
     ("SKNBI Transfer", "6", "API SKNBI Transfer", False),
     ("Transfer VA", "7", "API Virtual Account", False),
     # Catatan: "Transfer VA Prima" (skenario 8.x) dan "Transfer VA BI FAST"
     # (skenario 9.x) SENGAJA TIDAK dipindahkan ke Lampiran 7C sesuai keputusan
-    # bisnis.
+    # bisnis (sama seperti Interbank Transfer via BI FAST).
 ]
 
 # --- Produk: QRIS ---
@@ -2136,8 +2134,8 @@ def map_uat_to_lampiran(uat_data, collect_warnings=False, profile=None,
 
     # Hitung prefix Lampiran 7C per section BERDASARKAN urutan section yang
     # benar-benar terisi (logika identik dengan render dokumen). Section tanpa
-    # data tidak ditampilkan sehingga prefix bergeser. Contoh: bila Intrabank
-    # (2.x) tidak digunakan, Interbank menjadi 2.x, BI FAST 3.x, RTGS 4.x, dst.
+    # data tidak ditampilkan sehingga prefix bergeser. Contoh: bila Interbank
+    # BI FAST (4.x sumber) dilewati, maka RTGS menjadi section ke-4 -> prefix 4.
     section_prefix_map = {}
     prefix = 0
     for section_name, _count in sections_def:

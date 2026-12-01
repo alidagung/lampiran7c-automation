@@ -151,10 +151,10 @@ Response:
         assert "Response Body:" in row['response']
         assert '"ok":true' in row['response'] or '"ok": true' in row['response']
 
-    def test_interbank_bifast_tabel_sendiri(self):
+    def test_interbank_bifast_not_mapped(self):
         """
-        Aturan (keputusan user): 'Interbank Transfer via BI FAST' (4.x) masuk
-        Lampiran 7C sebagai tabel SENDIRI dan tidak boleh mengisi baris
+        Aturan bisnis: 'Interbank Transfer via BI FAST' (skenario 4.x) TIDAK
+        dipindahkan ke Lampiran 7C. Data BI FAST tidak boleh mengisi baris
         kosong di section Interbank Transfer.
         """
         uat_data = {
@@ -187,21 +187,6 @@ Response:
         for row in result["Interbank Transfer"]:
             if row is not None:
                 assert "bifast" not in row['request']
-
-        # BI FAST masuk ke tabelnya sendiri
-        bifast = [r for r in result["Interbank Transfer via BI FAST"] if r is not None]
-        assert [r['request'] for r in bifast] == ["bifast remarks 1", "bifast remarks 2", "bifast remarks 3"]
-
-    def test_penomoran_bifast_4_dan_bergeser(self):
-        uat = {name: [self._make_row(f"{n}.1", remarks="x")] for name, n in [
-            ("Balance Services", 1), ("Intrabank Transfer", 2), ("Interbank Transfer", 3),
-            ("Interbank Transfer via BI FAST", 4), ("RTGS Transfer", 5)]}
-        uat["Intrabank Transfer"][0]["hasil_aktual"] = "Tidak dites"
-        from main import build_lampiran_document, PRODUCT_PROFILES
-        prof = PRODUCT_PROFILES["FT_VA"]
-        doc = build_lampiran_document(map_uat_to_lampiran(uat, profile=prof), profile=prof)
-        # Intrabank tidak digunakan -> Interbank 2.x, BI FAST 3.x, RTGS 4.x
-        assert [t.rows[1].cells[0].text for t in doc.tables] == ["1.1", "2.1", "3.1", "4.1"]
 
     def test_fill_empty_only_virtual_account(self):
         """
