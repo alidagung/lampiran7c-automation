@@ -814,9 +814,10 @@ with st.container(border=True):
         st.write("")
 
         if api_tidak:
+            nama_api = [w.split("'")[1] if w.count("'") >= 2 else w for w in api_tidak]
             st.info(f"🙈 **{len(api_tidak)} API tidak digunakan** (semua case tidak dites) — tabel & "
                     f"keterangannya tidak ditampilkan di Lampiran 7C:\n\n"
-                    + "\n".join(f"- {w.split(\"'\")[1]}" for w in api_tidak))
+                    + "\n".join("- " + n for n in nama_api))
         if revisi:
             st.warning(f"✏️ **{len(revisi)} bagian direvisi otomatis** (hanya tanda kutip miring “ ” → \" "
                        f"agar JSON valid; isi lain tidak diubah). Mohon perbaiki juga di UAT Script:")
