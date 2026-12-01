@@ -868,6 +868,29 @@ def _saring_case_section(rows):
     return dipakai, dibuang
 
 
+_RE_MAP_PEMISAH = re.compile(r",\s*(?=[A-Za-z0-9_\-]+=)")
+
+
+def _pecah_header_map(s):
+    """
+    '{A=1,  B=x y, C=z}' (atau tanpa kurung kurawal / dengan kurung siku) ->
+    ['A=1', 'B=x y', 'C=z']. Hanya untuk baris berisi >= 2 pasangan Key=Value
+    tanpa tanda kutip. Value TIDAK diubah (hanya spasi pemisah antar item).
+    None bila bukan format ini.
+    """
+    t = s.strip()
+    if len(t) >= 2 and (t[0], t[-1]) in (("{", "}"), ("[", "]")):
+        t = t[1:-1].strip()
+    if not t or '"' in t or "\u201c" in t or "\u201d" in t:
+        return None
+    if not re.match(r"^[A-Za-z0-9_\-]+=", t):
+        return None
+    items = [x.strip() for x in _RE_MAP_PEMISAH.split(t)]
+    if len(items) < 2 or not all(re.match(r"^[A-Za-z0-9_\-]+=", x) for x in items):
+        return None
+    return items
+
+
 def _format_headers(headers_raw):
     """
     Format blok Headers dari UAT Script ke format array Lampiran 7C.
@@ -916,6 +939,12 @@ def _format_headers(headers_raw):
         # PRINSIP: VALUE TIDAK BOLEH DIUBAH. Hanya sintaks pembungkus yang
         # dibuang (kutip pembungkus item, koma pemisah antar item); isi value
         # (termasuk koma/kutip/huruf besar-kecil/tanda '=' di dalamnya) tetap.
+        # Map {Key=Value, ...} yang terpecah ke beberapa baris -> gabung dulu.
+        if raw.startswith("{") and raw.endswith("}") and "\n" in raw:
+            items_map = _pecah_header_map(re.sub(r"\s*\n\s*", " ", raw))
+            if items_map:
+                pairs.extend(items_map)
+                raw = ""
         for line in raw.split("\n"):
             s = line.strip()
             if not s or s in ("[", "]", "{", "}"):
@@ -926,6 +955,13 @@ def _format_headers(headers_raw):
             row = _header_table_row(s)
             if row:
                 pairs.append(f"{row[0]}={row[1]}")
+                continue
+            # Format map satu baris (mis. log Java):
+            #   {Authorization=Bearer x,  X-EXTERNAL-ID=123, Content-Type=application/json}
+            # -> pecah per header di koma yang diikuti "Key=". Value apa adanya.
+            items_map = _pecah_header_map(s)
+            if items_map:
+                pairs.extend(items_map)
                 continue
             # Koma pemisah antar item dibuang HANYA bila item terbungkus kutip
             # ("...",). Koma pada baris tanpa kutip dianggap bagian value.
@@ -1054,6 +1090,9 @@ def _pretty_json(raw):
     return "".join(out)
 
 
+_KUTIP_GANDA = "\"\u201c\u201d"      # " dan kutip miring “ ” (autocorrect Word/Excel)
+
+
 def _pretty_json_rusak(raw):
     """
     Susun ke bawah (indentasi 2 spasi) teks berbentuk JSON yang TIDAK valid,
@@ -1074,13 +1113,16 @@ def _pretty_json_rusak(raw):
 
     while i < n:
         ch = raw[i]
-        if ch in "\"'":
+        if ch in _KUTIP_GANDA or ch == "'":
+            # Kutip biasa (") dan kutip miring (“ ”) dianggap SATU jenis:
+            # pasangan campuran mis. “123" tetap dikenali. Karakter tidak diubah.
+            penutup = _KUTIP_GANDA if ch in _KUTIP_GANDA else "'"
             j = i + 1
             while j < n:
                 if raw[j] == "\\":
                     j += 2
                     continue
-                if raw[j] == ch:
+                if raw[j] in penutup:
                     break
                 j += 1
             out.append(raw[i:j + 1])
@@ -1136,13 +1178,13 @@ def _rapatkan_json_rusak(raw):
     i, n = 0, len(raw)
     while i < n:
         ch = raw[i]
-        if ch == '"':
+        if ch in _KUTIP_GANDA:
             j = i + 1
             while j < n:
                 if raw[j] == "\\":
                     j += 2
                     continue
-                if raw[j] == '"':
+                if raw[j] in _KUTIP_GANDA:
                     break
                 j += 1
             out.append(raw[i:j + 1])
@@ -1548,6 +1590,12 @@ def _describe_json_problem(nama_bagian, raw):
     - Selain itu, pesan menyebut jenis kesalahan serta baris & kolomnya.
     """
     text = (raw or "").strip()
+    if "\u201c" in text or "\u201d" in text:
+        return (
+            f"{nama_bagian} bukan JSON valid: memakai tanda kutip miring \u201c \u201d "
+            f"(biasanya akibat autocorrect Word/Excel), seharusnya kutip biasa \" - "
+            f"mohon cek & perbaiki di UAT Script (isi tidak diubah oleh aplikasi)."
+        )
     try:
         decoder = json.JSONDecoder(strict=False)
         _, end = decoder.raw_decode(text)

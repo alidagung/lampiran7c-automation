@@ -335,3 +335,40 @@ class TestBeautifyJsonRusak:
         t = 'URL:\nhttps://x\n\nHeaders:\nA: b\n\nRequest Body:\n{"a":"1","b":"2",}\n\nResponse:\n{"ok":1}'
         req, _ = m.split_request_response(t)
         assert 'Request Body:\n{\n  "a": "1",\n  "b": "2",\n}' in req
+
+
+class TestContohUserHeaderMapDanKutipMiring:
+    HDR = ("{Authorization=Bearer test,  X-EXTERNAL-ID=32770304324652, "
+           "X-TIMESTAMP=2026-11-23T14:20:36+07:00, CHANNEL-ID=12345, "
+           "X-SIGNATURE=8iT0kME88aoZqX0vL+9fTJhhxonDwrNfZggJVEVXPydyAW2BoQ1Aok2F+Pb/2SUAA79femokcow0N7fhmMBmOA==, "
+           "X-PARTNER-ID=61t1cv6y95qovrm76y2457f0n4mvypsp, Content-Type=application/json}")
+    BODY = '{\n \u201cpartnerReferenceNo\u201d: \u201c32770304324652",\u201caccountNo\u201d:\u201c1023659723"\n}'
+
+    def test_header_map_satu_baris(self):
+        out = m._format_headers(self.HDR)
+        assert out.split("\n")[1:3] == ['  "Authorization=Bearer test",', '  "X-EXTERNAL-ID=32770304324652",']
+        assert '  "X-SIGNATURE=8iT0kME88aoZqX0vL+9fTJhhxonDwrNfZggJVEVXPydyAW2BoQ1Aok2F+Pb/2SUAA79femokcow0N7fhmMBmOA==",' in out
+        assert out.endswith('  "Content-Type=application/json"\n]')
+        assert out.count("\n") == 8
+
+    def test_header_map_multi_baris_dan_tanpa_kurung(self):
+        multi = "{Authorization=Bearer test,\n X-EXTERNAL-ID=1,\n Content-Type=application/json}"
+        assert m._format_headers(multi) == ('[\n  "Authorization=Bearer test",\n  "X-EXTERNAL-ID=1",\n'
+                                            '  "Content-Type=application/json"\n]')
+        assert '"X-EXTERNAL-ID=1"' in m._format_headers("Authorization=Bearer t, X-EXTERNAL-ID=1")
+
+    def test_value_berkoma_tidak_dipecah(self):
+        out = m._format_headers("{Accept=application/json, text/plain, X-A=1}")
+        assert '"Accept=application/json, text/plain"' in out and '"X-A=1"' in out
+
+    def test_body_kutip_miring_beautify_tanpa_ubah_karakter(self):
+        out = m._pretty_json(self.BODY)
+        assert out == ('{\n  \u201cpartnerReferenceNo\u201d: \u201c32770304324652",\n'
+                       '  \u201caccountNo\u201d: \u201c1023659723"\n}')
+        import re as _re
+        assert _re.sub(r"\s", "", out) == _re.sub(r"\s", "", self.BODY)
+
+    def test_notifikasi_kutip_miring(self):
+        t = f"URL:\nhttps://x\n\nHeaders:\n{self.HDR}\n\nRequest Body:\n{self.BODY}\n\nResponse:\n{{\"a\":1}}"
+        w = m.detect_anomalies({"nomor_kasus_tes": "1.1", "hasil_aktual": "Berhasil", "remarks": t})
+        assert any("kutip miring" in x for x in w)
