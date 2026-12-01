@@ -410,10 +410,22 @@ class TestUrlTidakMasukResponse:
         req, _ = m.split_request_response(f"Headers:\nA: b\n{self.U}\nRequest Body:\n{{}}\nResponse:\n{{}}")
         assert f"URL Endpoint:\n{self.U}" in req and "https=" not in req
 
-    def test_notifikasi_response_diawali_url(self):
-        w = m.detect_anomalies({"nomor_kasus_tes": "1.6", "hasil_aktual": "Berhasil",
-                                "remarks": f"Response:\n{self.U}\n{{\"b\":1}}"})
-        assert any("diawali URL" in x for x in w)
+    def test_url_di_bawah_label_response_dipindah_dan_dinotif(self):
+        t = f"Response:\n{self.U}\n{{\"b\":1}}"
+        req, resp = m.split_request_response(t)
+        assert f"URL Endpoint:\n{self.U}" in req and resp == 'Response Body:\n{"b":1}'
+        w = m.detect_anomalies({"nomor_kasus_tes": "1.6", "hasil_aktual": "Berhasil", "remarks": t})
+        assert any("di bawah label Response" in x for x in w)
+
+    @pytest.mark.parametrize("awal", [
+        "Response Body: URL: {U}\n\nHeader Request:\nA: b\n\nRequest Body:\n{{\"a\":1}}\n\nResponse Body:\n{{\"b\":1}}",
+        "Response Code: 2001100\nResponse Message: \"Successful\"\nURL: {U}\nHeaders:\nA: b\nRequest Body:\n{{\"a\":1}}\nResponse Body:\n{{\"b\":1}}",
+        "Request:\n{U}\n\nHeaders:\nA: b\n\nRequest Body:\n{{\"a\":1}}\n\nResponse:\n{{\"b\":1}}",
+    ])
+    def test_kasus_16_url_dan_response_body_lengkap(self, awal):
+        req, resp = m.split_request_response(awal.format(U=self.U))
+        assert f"URL Endpoint:\n{self.U}" in req and 'Request Body:\n{\n  "a": 1\n}' in req
+        assert resp == 'Response Body:\n{"b":1}'
 
 
 class TestRevisiKutipMiring:

@@ -647,6 +647,15 @@ def _classify_label(line):
     return (None, None)
 
 
+_RE_BARIS_URL = re.compile(r"(?i)^\s*((GET|POST|PUT|PATCH|DELETE)\s+)?https?://\S+\s*$")
+
+
+def _mirip_json(teks):
+    """True bila teks diawali JSON ({ / [) atau respons HTTP mentah."""
+    t = (teks or "").lstrip()
+    return t[:1] in ("{", "[") or t[:5].upper() == "HTTP/"
+
+
 def _parse_remarks_blocks(text):
     """
     Pecah isi Remarks menjadi dict blok: {url, headers, request_body, response}.
@@ -676,15 +685,51 @@ def _parse_remarks_blocks(text):
     for i, (idx, name, inline_rest) in enumerate(label_positions):
         start = idx + 1
         end = label_positions[i + 1][0] if i + 1 < len(label_positions) else len(lines)
+        # Label bertumpuk di satu baris, mis. "Response Body: URL: https://..."
+        # -> label yang berlaku adalah label TERAKHIR (URL), bukan Response.
+        for _ in range(3):
+            if not inline_rest:
+                break
+            inner, inner_rest = _classify_label(inline_rest)
+            if inner in (None, "judul"):
+                break
+            name, inline_rest = inner, inner_rest
         body_lines = lines[start:end]
         content = "\n".join(body_lines).strip()
         # Jika ada teks menempel di baris label (mis. "URL: https://..."),
         # gabungkan di depan.
         if inline_rest:
             content = (inline_rest + ("\n" + content if content else "")).strip()
-        # Ambil kemunculan pertama tiap blok
-        if name not in blocks and content:
+        if not content:
+            continue
+        # Ambil kemunculan pertama tiap blok, KECUALI untuk Request Body /
+        # Response: bila kemunculan pertama bukan JSON/HTTP sedangkan yang
+        # berikutnya JSON/HTTP, pakai yang berikutnya (mis. label "Response
+        # Code: 2001100" di atas, Response Body JSON asli di bawah).
+        if name not in blocks:
             blocks[name] = content
+        elif name in ("response", "request_body") and not _mirip_json(blocks[name]) and _mirip_json(content):
+            lama = blocks[name]
+            blocks[name] = content
+            # Isi lama yang berupa URL (mis. "Request:\nhttps://...") jangan hilang.
+            if not blocks.get("url") and _RE_BARIS_URL.match(lama.split("\n")[0]):
+                blocks["url"] = lama.split("\n")[0].strip()
+                blocks["_url_dari"] = name
+
+    # Request Body / Response yang ternyata hanya berisi URL -> blok URL.
+    if not blocks.get("url"):
+        for nama_blok in ("request_body", "response"):
+            isi = blocks.get(nama_blok, "")
+            if isi and not _mirip_json(isi) and _RE_BARIS_URL.match(isi.split("\n")[0]):
+                baris = isi.split("\n")
+                blocks["url"] = baris[0].strip()
+                blocks["_url_dari"] = nama_blok
+                sisa = "\n".join(baris[1:]).strip()
+                if sisa:
+                    blocks[nama_blok] = sisa
+                else:
+                    del blocks[nama_blok]
+                break
 
     # Fallback URL tanpa label: sebagian mitra menaruh URL di baris paling awal
     # TANPA penanda "URL:" (langsung "https://..." atau request line HTTP).
@@ -1829,6 +1874,11 @@ def detect_anomalies(row_data, display_no=None, request_mode="default"):
         warnings.append(
             f"Kasus {kasus}: hasil 'Berhasil' tetapi Response Body kosong - mohon cek manual."
         )
+
+    if blocks.get("_url_dari"):
+        asal = "Response" if blocks["_url_dari"] == "response" else "Request Body"
+        warnings.append(f"Kasus {kasus}: URL tertulis di bawah label {asal} pada Remarks - "
+                        f"ditampilkan di bagian URL Endpoint (isi URL tidak diubah). Mohon cek label di UAT Script.")
 
     # (5) Header ada item yang tidak berbentuk Key=Value
     headers_raw = blocks.get("headers", "")
