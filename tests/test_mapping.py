@@ -399,3 +399,27 @@ Response:
         # URL tetap di Request, tapi isi Response TIDAK bocor ke Request
         assert "URL Endpoint:" in row['request']
         assert "Success" not in row['request']
+
+
+class TestBiFastTidakDi7C:
+    """Keputusan user (final): Interbank Transfer via BI FAST TIDAK dicantumkan di 7C."""
+
+    def _row(self, no, hasil="Berhasil"):
+        return {"nomor_kasus_tes": no, "langkah_tes": f"s {no}", "hasil_aktual": hasil,
+                "hasil_diharapkan": "", "nama_modul": "X",
+                "remarks": 'URL:\nhttps://x\n\nHeaders:\nA: b\n\nRequest Body:\n{"a":1}\n\nResponse:\n{"b":1}'}
+
+    def test_bifast_tidak_ada_dan_penomoran_bergeser(self):
+        from main import build_lampiran_document, PRODUCT_PROFILES
+        prof = PRODUCT_PROFILES["FT_VA"]
+        assert "Interbank Transfer via BI FAST" not in [n for n, _ in prof["sections"]]
+        uat = {"Balance Services": [self._row("1.1")],
+               "Intrabank Transfer": [self._row("2.1", "Tidak dites")],
+               "Interbank Transfer": [self._row("3.1")],
+               "Interbank Transfer via BI FAST": [self._row("4.1")],
+               "RTGS Transfer": [self._row("5.1")]}
+        doc = build_lampiran_document(map_uat_to_lampiran(uat, profile=prof), profile=prof)
+        teks = "\n".join(p.text for p in doc.paragraphs)
+        assert "BI FAST" not in teks
+        # Intrabank tidak digunakan & BI FAST tidak dicantumkan -> Interbank 2.x, RTGS 3.x
+        assert [t.rows[1].cells[0].text for t in doc.tables] == ["1.1", "2.1", "3.1"]
