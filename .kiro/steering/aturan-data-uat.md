@@ -10,4 +10,5 @@
   - API yang tidak digunakan (semua case tidak dites/N/A) tidak ditampilkan (blok info + tabel); **nomor section berikutnya ikut bergeser** (mis. Intrabank tidak digunakan → Interbank 2.x, RTGS 3.x). QRIS memakai nomor asli.
   - Bila semua API tidak digunakan, Lampiran 7C tidak dibuat sama sekali.
 - Perubahan perilaku terhadap data harus dikonfirmasi user terlebih dahulu.
+- Nama field / value yang "aneh" di Request Body (mis. `accountNo1`, field kosong, format salah) bisa **sengaja dibuat untuk skenario negatif** — jangan dianggap salah ketik dan jangan diberi notifikasi/saran perbaikan; yang dinotifikasi hanya masalah struktur (JSON tidak valid, label tidak dikenali, dll.).
 - **Satu-satunya revisi yang disetujui user:** JSON (Request/Response Body) yang tidak valid HANYA karena tanda kutip miring “ ” → diganti kutip biasa `"`. Revisi hanya dipakai bila hasilnya JSON valid; setiap revisi WAJIB diberi notifikasi berawalan `DIREVISI` (ditampilkan terpisah di aplikasi). Kutip miring di dalam isi JSON yang sudah valid tidak disentuh.
