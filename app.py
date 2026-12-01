@@ -735,12 +735,19 @@ with st.container(border=True):
                 ("✅", "7B", f"Matriks uji fungsionalitas · {len(l7['sub_api'])} Sub API",
                  beri_waktu(l7["b_name"]), l7["b_bytes"]),
             ]
-        lampiran.append(("📊", "7C", "Tabel skenario & hasil uji fungsionalitas.",
-                         beri_waktu(l7_name or OUTPUT_FILENAME), l7_bytes))
+        # Lampiran 7C TIDAK dibuat bila semua API tidak digunakan (tidak ada
+        # satu pun case yang dites) -> tidak ada tabel yang bisa ditampilkan.
+        tujuh_c_kosong = sum((hasil["stats"] or {}).values()) == 0
+        if tujuh_c_kosong:
+            st.info("🙈 **Lampiran 7C tidak dibuat** — semua API di UAT Script ini tidak digunakan "
+                    "(tidak ada case yang dites).")
+        else:
+            lampiran.append(("📊", "7C", "Tabel skenario & hasil uji fungsionalitas.",
+                             beri_waktu(l7_name or OUTPUT_FILENAME), l7_bytes))
 
         # Satu tombol: semua file Lampiran (masing-masing file Word terpisah) dalam 1 .zip
         kode = [x[1] for x in lampiran]
-        rentang = kode[0] if len(kode) == 1 else f"{kode[0]}-{kode[-1]}"
+        rentang = (kode[0] if len(kode) == 1 else f"{kode[0]}-{kode[-1]}") if kode else ""
         nama_pt = hasil.get("nama_pt") or ""
         zip_nama = (f"Lampiran ASPI {rentang}"
                     + (f" - {lampiran5.nama_file_aman(nama_pt)}" if nama_pt else "") + f" {ts}.zip")
@@ -752,16 +759,19 @@ with st.container(border=True):
         st.success("✅ Dokumen siap diunduh.")
         u1, u2 = st.columns([3, 2])
         with u1:
-            st.markdown(
-                '<div class="unduh-kartu unduh-lampiran"><div class="ikon">📚</div>'
-                '<div class="judul">Semua Lampiran ASPI</div>'
-                f'<div class="ket">{len(lampiran)} file Word terpisah · sekali klik (.zip)</div>'
-                '<div class="isi">' + "".join(f"<span>{k}</span>" for k in kode) + "</div></div>",
-                unsafe_allow_html=True,
-            )
-            st.download_button(f"⬇️ Unduh semua Lampiran ({len(lampiran)} file, .zip)", data=zbuf.getvalue(),
-                               file_name=zip_nama, mime="application/zip", type="primary",
-                               use_container_width=True, key="dl_semua_lampiran")
+            if not lampiran:
+                st.info("Tidak ada file Lampiran untuk diunduh (Lampiran 7C tidak dibuat).")
+            else:
+                st.markdown(
+                    '<div class="unduh-kartu unduh-lampiran"><div class="ikon">📚</div>'
+                    '<div class="judul">Semua Lampiran ASPI</div>'
+                    f'<div class="ket">{len(lampiran)} file Word terpisah · sekali klik (.zip)</div>'
+                    '<div class="isi">' + "".join(f"<span>{k}</span>" for k in kode) + "</div></div>",
+                    unsafe_allow_html=True,
+                )
+                st.download_button(f"⬇️ Unduh semua Lampiran ({len(lampiran)} file, .zip)",
+                                   data=zbuf.getvalue(), file_name=zip_nama, mime="application/zip",
+                                   type="primary", use_container_width=True, key="dl_semua_lampiran")
         with u2:
             st.markdown(
                 '<div class="unduh-kartu unduh-uat"><div class="ikon">📘</div>'
@@ -775,6 +785,8 @@ with st.container(border=True):
                                use_container_width=True, key="dl_uat_result")
 
         with st.expander("📂 Unduh per lampiran (opsional)"):
+            if not lampiran:
+                st.caption("Tidak ada file Lampiran.")
             for i in range(0, len(lampiran), 4):
                 cols = st.columns(4)
                 for col, (ikon, kd, ket, nama, data) in zip(cols, lampiran[i:i + 4]):
