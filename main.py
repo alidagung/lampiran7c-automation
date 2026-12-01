@@ -539,14 +539,23 @@ _RESP_LABEL_INLINE_RE = re.compile(r"(?im)^([ \t]*response(?:[ \t]+body)?)[ \t]*
 _RESP_LABEL_NEXTLINE_RE = re.compile(r"(?im)^([ \t]*response(?:[ \t]+body)?)[ \t]*\n(?=[ \t]*[{\[])")
 
 
+# Label Header / Request Body yang MENEMPEL ke isinya tanpa titik dua, mis.
+#   "Header{Authorization=Bearer x, ...}"  /  "Headers [ ... ]"  /  "Request Body{...}"
+_REQ_LABEL_INLINE_RE = re.compile(
+    r"(?im)^([ \t]*(?:(?:request[ \t]+)?headers?(?:[ \t]+request)?|(?:request[ \t]+)?body|payload))"
+    r"[ \t]*(?=[{\[])")
+
+
 def _fix_response_label(text):
     """
-    Kenali label Response yang ditulis tanpa titik dua (mis. 'Response Body{')
-    dengan MENAMBAHKAN titik dua pada label saja, agar JSON setelahnya masuk
-    ke kolom Response. Isi/value data TIDAK diubah.
+    Kenali label Response / Header / Request Body yang ditulis tanpa titik dua
+    dan menempel ke isinya (mis. 'Response Body{', 'Header{Authorization=...}')
+    dengan MENAMBAHKAN titik dua + enter pada label saja, agar isinya masuk ke
+    bagian yang benar. Isi/value data TIDAK diubah.
     """
     text = _RESP_LABEL_INLINE_RE.sub(lambda m: m.group(1) + ":\n", text)
     text = _RESP_LABEL_NEXTLINE_RE.sub(lambda m: m.group(1) + ":\n", text)
+    text = _REQ_LABEL_INLINE_RE.sub(lambda m: m.group(1) + ":\n", text)
     return text
 
 
@@ -1834,6 +1843,15 @@ def detect_anomalies(row_data, display_no=None, request_mode="default"):
     else:
         text = _normalize_inline_markers(text)
         blocks = _parse_remarks_blocks(text)
+
+    # (1b) URL Endpoint berisi teks lain selain URL (mis. label Header yang
+    # tidak dikenali ikut terbawa) -> beri tahu.
+    baris_url = [b.strip() for b in blocks.get("url", "").split("\n") if b.strip()]
+    lain = [b for b in baris_url[1:] if not re.match(r"(?i)^host\s*:", b)]
+    if lain:
+        cuplikan = re.sub(r"\s+", " ", lain[0])[:50]
+        warnings.append(f"Kasus {kasus}: bagian URL Endpoint berisi teks lain selain URL "
+                        f"(\"{cuplikan}\") - mohon cek label di UAT Script.")
 
     # (2) Bagian yang hilang
     if not blocks.get("url", "").strip():

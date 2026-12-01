@@ -482,3 +482,27 @@ class TestSembunyikanApiTidakDigunakan:
         d = m.map_uat_to_lampiran(self._uat(), profile=m.PRODUCT_PROFILES["FT_VA"],
                                   sembunyikan_api_tidak_digunakan=False)
         assert sum(r is not None for r in d["Intrabank Transfer"]) == 3
+
+
+class TestLabelHeaderMenempel:
+    U = "URL: https://ob-sandbox.banksampoerna.co.id/snap/v1.2/balance-inquiry\n"
+    H = ("{Authorization=Bearer 8JGGoPCinYjtmZ7rlYzotLrnu7nwk4et8KGSnuigreaCtfCgjog=, "
+         "X-EXTERNAL-ID=32978811134657, X-TIMESTAMP=2026-11-25T11:22:44+07:00, Content-Type=application/json}")
+    TAIL = '\n\nRequest Body:\n{"accountNo1": "1023659723"}\n\nResponse:\n{"b":1}'
+
+    @pytest.mark.parametrize("label", ["Header", "Headers ", "Header Request", "Request Header", "HEADER"])
+    def test_header_menempel_dikenali(self, label):
+        req, resp = m.split_request_response(self.U + label + self.H + self.TAIL)
+        assert req.startswith("URL Endpoint:\nhttps://ob-sandbox.banksampoerna.co.id/snap/v1.2/balance-inquiry\n\n"
+                              "Header Request:\n[\n  \"Authorization=Bearer 8JGGoPCinYjtmZ7rlYzotLrnu7nwk4et8KGSnuigreaCtfCgjog=\",")
+        assert '"X-TIMESTAMP=2026-11-25T11:22:44+07:00"' in req
+        assert resp == 'Response Body:\n{"b":1}'
+
+    def test_request_body_menempel(self):
+        req, _ = m.split_request_response(self.U + "Header" + self.H + '\nRequest Body{"a":"1"}\nResponse:\n{"b":1}')
+        assert 'Request Body:\n{\n  "a": "1"\n}' in req
+
+    def test_notifikasi_url_berisi_teks_lain(self):
+        t = self.U + "Teks lain di bawah URL\nHeaders:\nA: b" + self.TAIL
+        w = m.detect_anomalies({"nomor_kasus_tes": "1.3", "hasil_aktual": "Berhasil", "remarks": t})
+        assert any("URL Endpoint berisi teks lain" in x for x in w)
