@@ -7,3 +7,4 @@
   - Request Body: beautify (indentasi 2 spasi), termasuk JSON tidak valid — hanya enter/indentasi di luar tanda kutip yang diatur.
   - Response Body: satu baris.
 - Perubahan perilaku terhadap data harus dikonfirmasi user terlebih dahulu.
+- **Satu-satunya revisi yang disetujui user:** JSON (Request/Response Body) yang tidak valid HANYA karena tanda kutip miring “ ” → diganti kutip biasa `"`. Revisi hanya dipakai bila hasilnya JSON valid; setiap revisi WAJIB diberi notifikasi berawalan `DIREVISI` (ditampilkan terpisah di aplikasi). Kutip miring di dalam isi JSON yang sudah valid tidak disentuh.

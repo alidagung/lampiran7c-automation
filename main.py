@@ -610,6 +610,13 @@ def _classify_label(line):
         return (None, None)
 
     before, after = line.split(":", 1)
+    # Titik dua milik "https://" bukan pemisah label: "Endpoint https://..."
+    # -> label "Endpoint", isi "https://..." (URL tidak terpotong).
+    m_url = re.match(r"(?i)^(.*?)\b(https?)$", before)
+    if m_url and after.startswith("//"):
+        before, after = m_url.group(1), m_url.group(2) + ":" + after
+        if not before.strip():
+            return (None, None)          # baris URL tanpa label
     key = before.strip().lower()
 
     # Tolak kalau bagian sebelum ':' terlalu panjang atau tampak seperti data
@@ -618,6 +625,13 @@ def _classify_label(line):
     if "{" in key or "[" in key or '"' in key:
         return (None, None)
 
+    # Label gabungan yang memuat URL (mis. "URL Response:") -> URL.
+    if "url" in key or "endpoint" in key:
+        return ("url", after.strip())
+    # Judul gabungan "Request/Response:" / "Request & Response:" bukan label
+    # blok -> diabaikan agar isi di bawahnya (URL) tidak masuk ke Response.
+    if "request" in key and "response" in key:
+        return ("judul", after.strip())
     if "response" in key:
         return ("response", after.strip())
     if "method" in key:
@@ -651,6 +665,13 @@ def _parse_remarks_blocks(text):
         if name is not None:
             label_positions.append((idx, name, rest))
 
+    # Judul gabungan ("Request/Response:") tidak membentuk blok; teks inline
+    # setelahnya (jika ada) diperlakukan sebagai baris biasa.
+    judul_idx = {idx: rest for idx, name, rest in label_positions if name == "judul"}
+    label_positions = [x for x in label_positions if x[1] != "judul"]
+    for idx, rest in judul_idx.items():
+        lines[idx] = rest or ""
+
     blocks = {}
     for i, (idx, name, inline_rest) in enumerate(label_positions):
         start = idx + 1
@@ -674,6 +695,16 @@ def _parse_remarks_blocks(text):
         for ln in head_lines:
             if re.match(r"(?i)^https?://", ln) or re.match(r"^[A-Z]+\s+\S+\s+HTTP/\d", ln):
                 blocks["url"] = ln
+                break
+
+    # URL tanpa label yang terselip di dalam blok Header -> pindah ke URL
+    # (baris yang sama dipindah apa adanya; tidak diubah).
+    if not blocks.get("url") and blocks.get("headers"):
+        h_lines = blocks["headers"].split("\n")
+        for j, ln in enumerate(h_lines):
+            if re.match(r"(?i)^\s*((GET|POST|PUT|PATCH|DELETE)\s+)?https?://\S+\s*$", ln):
+                blocks["url"] = ln.strip()
+                blocks["headers"] = "\n".join(h_lines[:j] + h_lines[j + 1:]).strip()
                 break
 
     return blocks
@@ -1055,6 +1086,7 @@ def _pretty_json(raw):
     raw = raw.strip()
     if not raw:
         return ""
+    raw, _n = revisi_kutip_miring(raw)    # revisi kutip miring (disetujui user)
     try:
         _json_loads_toleran(raw)
     except (ValueError, TypeError):
@@ -1091,6 +1123,35 @@ def _pretty_json(raw):
 
 
 _KUTIP_GANDA = "\"\u201c\u201d"      # " dan kutip miring “ ” (autocorrect Word/Excel)
+
+
+_KUTIP_MIRING_GANDA = "\u201c\u201d\u201e\u201f\u2033"   # “ ” „ ‟ ″
+
+
+def revisi_kutip_miring(raw):
+    """
+    REVISI YANG DISETUJUI USER: bila JSON tidak valid HANYA karena tanda kutip
+    miring (“ ”, biasanya autocorrect Word/Excel), ganti dengan kutip
+    biasa ". Revisi hanya dipakai bila hasilnya menjadi JSON valid; selain itu
+    teks dikembalikan apa adanya (tidak direvisi).
+    Mengembalikan (teks, jumlah_tanda_diganti).
+    """
+    t = (raw or "").strip()
+    if not t or t[0] not in "{[" or not any(c in t for c in _KUTIP_MIRING_GANDA):
+        return raw, 0
+    try:
+        _json_loads_toleran(t)
+        return raw, 0                     # sudah valid: kutip miring bagian isi teks
+    except (ValueError, TypeError):
+        pass
+    baru = t
+    for c in _KUTIP_MIRING_GANDA:
+        baru = baru.replace(c, '"')
+    try:
+        _json_loads_toleran(baru)
+    except (ValueError, TypeError):
+        return raw, 0                     # masalahnya bukan hanya kutip miring
+    return baru, sum(t.count(c) for c in _KUTIP_MIRING_GANDA)
 
 
 def _pretty_json_rusak(raw):
@@ -1215,6 +1276,7 @@ def _compress_json(raw):
     raw = raw.strip()
     if not raw:
         return ""
+    raw, _n = revisi_kutip_miring(raw)    # revisi kutip miring (disetujui user)
     try:
         _json_loads_toleran(raw)
     except (ValueError, TypeError):
@@ -1581,6 +1643,18 @@ def _is_valid_json(raw):
         return False
 
 
+PREFIX_REVISI = "DIREVISI"
+
+
+def _pesan_json(nama_bagian, raw):
+    """Pesan JSON tidak valid; bila hanya karena kutip miring -> pesan revisi."""
+    baru, n = revisi_kutip_miring(raw)
+    if n:
+        return (f"{PREFIX_REVISI} - {nama_bagian}: {n} tanda kutip miring \u201c \u201d diganti "
+                f"kutip biasa \" (isi lain tidak diubah). Mohon perbaiki juga di UAT Script.")
+    return _describe_json_problem(nama_bagian, raw)
+
+
 def _describe_json_problem(nama_bagian, raw):
     """
     Susun pesan notifikasi untuk JSON yang tidak valid (TIDAK mengubah data).
@@ -1732,7 +1806,7 @@ def detect_anomalies(row_data, display_no=None, request_mode="default"):
     # Isi data TIDAK diubah - hanya diberi tahu agar bisa dicek manual.
     body_raw = blocks.get("request_body", "")
     if body_raw.strip() and not _is_valid_json(body_raw):
-        warnings.append(f"Kasus {kasus}: " + _describe_json_problem("Request Body", body_raw))
+        warnings.append(f"Kasus {kasus}: " + _pesan_json("Request Body", body_raw))
 
     resp_raw = blocks.get("response", "")
     if resp_raw.strip():
@@ -1746,7 +1820,10 @@ def detect_anomalies(row_data, display_no=None, request_mode="default"):
                     f"Kasus {kasus}: " + _describe_json_problem("Response Body (setelah header HTTP)", http_body)
                 )
         elif not _is_valid_json(resp_raw):
-            warnings.append(f"Kasus {kasus}: " + _describe_json_problem("Response Body", resp_raw))
+            warnings.append(f"Kasus {kasus}: " + _pesan_json("Response Body", resp_raw))
+        if re.match(r"(?i)^\s*((GET|POST|PUT|PATCH|DELETE)\s+)?https?://", resp_raw):
+            warnings.append(f"Kasus {kasus}: kolom Response diawali URL - mohon cek label "
+                            f"Remarks di UAT Script (URL seharusnya di bagian Request).")
     else:
         # (4) Response kosong padahal Berhasil
         warnings.append(

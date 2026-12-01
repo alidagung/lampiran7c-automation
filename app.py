@@ -792,7 +792,9 @@ with st.container(border=True):
         # ---------- Ringkasan hasil Lampiran 7C ----------
         status = hasil["status"] or {}
         stats = hasil["stats"] or {}
-        warns = hasil["warnings"] or []
+        semua_warns = hasil["warnings"] or []
+        revisi = [w for w in semua_warns if "DIREVISI" in w]
+        warns = [w for w in semua_warns if "DIREVISI" not in w]
         tot_pass = sum(d.get("PASS", 0) for d in status.values())
         tot_fail = sum(d.get("NOT PASS", 0) for d in status.values())
         tot_na = sum(d.get("N/A", 0) for d in status.values())
@@ -809,6 +811,12 @@ with st.container(border=True):
         with k4:
             stat_card("N/A", tot_na, "na")
         st.write("")
+
+        if revisi:
+            st.warning(f"✏️ **{len(revisi)} bagian direvisi otomatis** (hanya tanda kutip miring “ ” → \" "
+                       f"agar JSON valid; isi lain tidak diubah). Mohon perbaiki juga di UAT Script:")
+            for w in revisi:
+                st.markdown(f"- {w}")
 
         tab_cek, tab_grafik, tab_ringkas = st.tabs(
             [f"⚠️ Perlu dicek ({len(warns)})", "📊 Grafik", "📋 Per layanan"])

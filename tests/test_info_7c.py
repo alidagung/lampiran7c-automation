@@ -361,17 +361,15 @@ class TestContohUserHeaderMapDanKutipMiring:
         out = m._format_headers("{Accept=application/json, text/plain, X-A=1}")
         assert '"Accept=application/json, text/plain"' in out and '"X-A=1"' in out
 
-    def test_body_kutip_miring_beautify_tanpa_ubah_karakter(self):
+    def test_body_kutip_miring_direvisi_dan_beautify(self):
+        # Disetujui user: JSON yang rusak HANYA karena kutip miring direvisi.
         out = m._pretty_json(self.BODY)
-        assert out == ('{\n  \u201cpartnerReferenceNo\u201d: \u201c32770304324652",\n'
-                       '  \u201caccountNo\u201d: \u201c1023659723"\n}')
-        import re as _re
-        assert _re.sub(r"\s", "", out) == _re.sub(r"\s", "", self.BODY)
+        assert out == '{\n  "partnerReferenceNo": "32770304324652",\n  "accountNo": "1023659723"\n}'
 
     def test_notifikasi_kutip_miring(self):
         t = f"URL:\nhttps://x\n\nHeaders:\n{self.HDR}\n\nRequest Body:\n{self.BODY}\n\nResponse:\n{{\"a\":1}}"
         w = m.detect_anomalies({"nomor_kasus_tes": "1.1", "hasil_aktual": "Berhasil", "remarks": t})
-        assert any("kutip miring" in x for x in w)
+        assert any("DIREVISI" in x and "kutip miring" in x for x in w)
 
 
 class TestNotifikasiHeader:
@@ -395,3 +393,49 @@ class TestNotifikasiHeader:
         t = 'URL:\nhttps://x\n\nHeaders:\nContent-Type: \n"X-A=b\n\nRequest Body:\n{"a":1}\n\nResponse:\n{"b":1}'
         req, _ = m.split_request_response(t)
         assert '"Content-Type="' in req and '""X-A=b"' in req
+
+
+class TestUrlTidakMasukResponse:
+    U = "https://ob-sandbox.banksampoerna.co.id/snap/v1.2/balance-inquiry"
+    TAIL = '\nHeaders:\nA: b\nRequest Body:\n{"a":1}\nResponse:\n{"b":1}'
+
+    @pytest.mark.parametrize("awal", ["Request/Response:\n{U}", "Request & Response:\n{U}",
+                                      "URL Response:\n{U}", "Endpoint {U}", "Request URL {U}"])
+    def test_url_di_request(self, awal):
+        req, resp = m.split_request_response(awal.format(U=self.U) + self.TAIL)
+        assert f"URL Endpoint:\n{self.U}" in req
+        assert self.U not in resp and resp == 'Response Body:\n{"b":1}'
+
+    def test_url_terselip_di_header(self):
+        req, _ = m.split_request_response(f"Headers:\nA: b\n{self.U}\nRequest Body:\n{{}}\nResponse:\n{{}}")
+        assert f"URL Endpoint:\n{self.U}" in req and "https=" not in req
+
+    def test_notifikasi_response_diawali_url(self):
+        w = m.detect_anomalies({"nomor_kasus_tes": "1.6", "hasil_aktual": "Berhasil",
+                                "remarks": f"Response:\n{self.U}\n{{\"b\":1}}"})
+        assert any("diawali URL" in x for x in w)
+
+
+class TestRevisiKutipMiring:
+    BODY = '{\n \u201cpartnerReferenceNo\u201d: \u201c32770304324652",\u201caccountNo\u201d:\u201c1023659723"\n}'
+
+    def test_hanya_kutip_miring_direvisi(self):
+        baru, n = m.revisi_kutip_miring(self.BODY)
+        assert n == 6 and baru == '{\n "partnerReferenceNo": "32770304324652","accountNo":"1023659723"\n}'
+        assert m._pretty_json(self.BODY) == '{\n  "partnerReferenceNo": "32770304324652",\n  "accountNo": "1023659723"\n}'
+        assert m._compress_json('{\u201ca\u201d:\u201c1\u201d}') == '{"a":"1"}'
+
+    def test_masalah_lain_tidak_direvisi(self):
+        raw = '{\u201ca\u201d: 1,}'
+        assert m.revisi_kutip_miring(raw) == (raw, 0)
+        assert "\u201ca\u201d" in m._pretty_json(raw)
+
+    def test_kutip_miring_di_dalam_isi_json_valid_tidak_disentuh(self):
+        raw = '{"pesan": "Nama \u201cA\u201d"}'
+        assert m.revisi_kutip_miring(raw) == (raw, 0)
+        assert "\u201cA\u201d" in m._pretty_json(raw)
+
+    def test_notifikasi_direvisi(self):
+        t = f'URL:\nhttps://x\n\nHeaders:\nA: b\n\nRequest Body:\n{self.BODY}\n\nResponse:\n{{"b":1}}'
+        w = m.detect_anomalies({"nomor_kasus_tes": "1.6", "hasil_aktual": "Berhasil", "remarks": t})
+        assert [x for x in w if x.startswith("Kasus 1.6: DIREVISI - Request Body: 6 tanda")]
