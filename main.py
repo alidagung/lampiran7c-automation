@@ -566,6 +566,7 @@ _STANDALONE_LABELS = {
     "request headers": "headers", "request header": "headers",
     "header request": "headers", "headers": "headers", "header": "headers",
     "request body": "request_body", "body": "request_body", "payload": "request_body",
+    "request": "request_body", "request payload": "request_body", "body request": "request_body",
     "response body": "response", "response": "response",
 }
 

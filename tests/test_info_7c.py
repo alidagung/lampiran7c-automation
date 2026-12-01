@@ -531,3 +531,14 @@ class TestLabelRequestSaja:
 
     def test_notif_label_masuk_header(self):
         assert m._cek_header_tampil('[\n  "A=b",\n  "Request {x=1}"\n]')
+
+
+class TestLabelRequestBerdiriSendiri:
+    @pytest.mark.parametrize("label", ["Request", "REQUEST", "Request Payload", "Body Request"])
+    def test_request_satu_baris_lalu_body(self, label):
+        t = ("URL: https://x/status\nHeader{Authorization=Bearer a, Content-Type=application/json}\n"
+             f"{label}\n{{\"originalPartnerReferenceNo\":\"9\",\"serviceCode\":\"18\"}}\nResponse\n{{\"b\":1}}")
+        req, resp = m.split_request_response(t)
+        assert '"Content-Type=application/json"\n]' in req and f'"{label}"' not in req
+        assert 'Request Body:\n{\n  "originalPartnerReferenceNo": "9",\n  "serviceCode": "18"\n}' in req
+        assert resp == 'Response Body:\n{"b":1}'
