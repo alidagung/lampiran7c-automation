@@ -1,0 +1,9 @@
+# Aturan data UAT Script (wajib)
+
+- **Jangan pernah merevisi isi data dari UAT Script** (value header, isi Request/Response Body, Remarks, status). Semua isi dokumen mengikuti UAT Script yang di-upload.
+- Bila ada yang tidak sesuai (JSON tidak valid, kutip miring “ ”, header value kosong, kutip tidak berpasangan, status/Remarks janggal, dll.) **cukup beri notifikasi** per kasus, dengan nomor kasus sesuai penomoran Lampiran 7C. Perbaikan dilakukan user di UAT Script.
+- Format Lampiran 7C:
+  - Header Request: beautify, satu header per baris `"Key=Value"` di dalam `[ ]`.
+  - Request Body: beautify (indentasi 2 spasi), termasuk JSON tidak valid — hanya enter/indentasi di luar tanda kutip yang diatur.
+  - Response Body: satu baris.
+- Perubahan perilaku terhadap data harus dikonfirmasi user terlebih dahulu.
