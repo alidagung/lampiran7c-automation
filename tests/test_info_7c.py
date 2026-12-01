@@ -506,3 +506,28 @@ class TestLabelHeaderMenempel:
         t = self.U + "Teks lain di bawah URL\nHeaders:\nA: b" + self.TAIL
         w = m.detect_anomalies({"nomor_kasus_tes": "1.3", "hasil_aktual": "Berhasil", "remarks": t})
         assert any("URL Endpoint berisi teks lain" in x for x in w)
+
+
+class TestLabelRequestSaja:
+    U = "URL: https://ob-sandbox.banksampoerna.co.id/snap/v1.2/balance-inquiry\n"
+    H = "Header{Authorization=Bearer abc==, X-EXTERNAL-ID=1, Content-Type=application/json}\n"
+
+    @pytest.mark.parametrize("label", ["Request ", "Request", "REQUEST  "])
+    def test_request_menempel_jadi_request_body(self, label):
+        t = self.U + self.H + label + '{"partnerReferenceNo":"1"}\nResponse {"b":1}'
+        req, resp = m.split_request_response(t)
+        assert '"Content-Type=application/json"\n]' in req
+        assert 'Request Body:\n{\n  "partnerReferenceNo": "1"\n}' in req
+        assert "Request {" not in req and resp == 'Response Body:\n{"b":1}'
+
+    def test_body_sama_dengan_tidak_direvisi_dan_dinotif(self):
+        body = '{\u201cpartnerReferenceNo\u201d=\u201c33580748967420"}'
+        t = self.U + self.H + "Request " + body + '\nResponse {"b":1}'
+        req, _ = m.split_request_response(t)
+        assert '\u201cpartnerReferenceNo\u201d=\u201c33580748967420"' in req     # tidak diubah
+        w = m.detect_anomalies({"nomor_kasus_tes": "1.4", "hasil_aktual": "Berhasil", "remarks": t})
+        assert any("kutip miring" in x and "'='" in x for x in w)
+        assert not any("DIREVISI" in x for x in w)
+
+    def test_notif_label_masuk_header(self):
+        assert m._cek_header_tampil('[\n  "A=b",\n  "Request {x=1}"\n]')

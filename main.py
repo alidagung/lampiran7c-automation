@@ -542,7 +542,7 @@ _RESP_LABEL_NEXTLINE_RE = re.compile(r"(?im)^([ \t]*response(?:[ \t]+body)?)[ \t
 # Label Header / Request Body yang MENEMPEL ke isinya tanpa titik dua, mis.
 #   "Header{Authorization=Bearer x, ...}"  /  "Headers [ ... ]"  /  "Request Body{...}"
 _REQ_LABEL_INLINE_RE = re.compile(
-    r"(?im)^([ \t]*(?:(?:request[ \t]+)?headers?(?:[ \t]+request)?|(?:request[ \t]+)?body|payload))"
+    r"(?im)^([ \t]*(?:(?:request[ \t]+)?headers?(?:[ \t]+request)?|(?:request[ \t]+)?body|payload|request))"
     r"[ \t]*(?=[{\[])")
 
 
@@ -1697,6 +1697,24 @@ def _is_valid_json(raw):
         return False
 
 
+def _masalah_json_lain(teks):
+    """Uraian singkat kesalahan JSON (selain kutip miring); '' bila valid."""
+    try:
+        _json_loads_toleran(teks)
+        return ""
+    except (ValueError, TypeError):
+        pass
+    if re.search(r'"\s*=\s*["{\[\d]', teks):
+        return "pemisah key & value memakai '=' (seharusnya ':')"
+    try:
+        json.loads(teks, strict=False)
+    except json.JSONDecodeError as e:
+        return f"{e.msg} (baris {e.lineno} kolom {e.colno})"
+    except (ValueError, TypeError):
+        pass
+    return "format/syntax JSON tidak valid"
+
+
 PREFIX_REVISI = "DIREVISI"
 
 
@@ -1719,11 +1737,15 @@ def _describe_json_problem(nama_bagian, raw):
     """
     text = (raw or "").strip()
     if "\u201c" in text or "\u201d" in text:
-        return (
-            f"{nama_bagian} bukan JSON valid: memakai tanda kutip miring \u201c \u201d "
-            f"(biasanya akibat autocorrect Word/Excel), seharusnya kutip biasa \" - "
-            f"mohon cek & perbaiki di UAT Script (isi tidak diubah oleh aplikasi)."
-        )
+        pesan = (f"{nama_bagian} bukan JSON valid: memakai tanda kutip miring \u201c \u201d "
+                 f"(biasanya akibat autocorrect Word/Excel), seharusnya kutip biasa \"")
+        biasa = text
+        for c in "\u201c\u201d\u201e\u201f\u2033":
+            biasa = biasa.replace(c, '"')
+        lain = _masalah_json_lain(biasa)
+        if lain:
+            pesan += f"; selain itu {lain}"
+        return pesan + " - mohon cek & perbaiki di UAT Script (isi tidak diubah oleh aplikasi)."
     try:
         decoder = json.JSONDecoder(strict=False)
         _, end = decoder.raw_decode(text)
@@ -1932,7 +1954,9 @@ def _cek_header_tampil(header_7c):
             masalah.append(f"Header '{nama}' value-nya kosong")
         if (item.count('"') % 2) or (item.count("\u201c") != item.count("\u201d")):
             masalah.append(f"Header '{nama}' tanda kutipnya tidak berpasangan")
-        if " " in key.strip():
+        if re.match(r"(?i)^(request|response|body|payload|url|endpoint)\b", key.strip()):
+            masalah.append(f"Header '{nama}' tampak seperti label lain (Request/Response) yang ikut masuk ke Header")
+        elif " " in key.strip():
             masalah.append(f"Nama header '{nama}' mengandung spasi")
     return masalah
 
