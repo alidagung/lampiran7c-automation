@@ -1765,7 +1765,31 @@ def detect_anomalies(row_data, display_no=None, request_mode="default"):
                 )
                 break  # cukup satu peringatan header per kasus
 
+        # (6) Periksa hasil yang TAMPIL di 7C (hanya notifikasi, data tidak diubah)
+        for pesan in _cek_header_tampil(_format_headers(headers_raw.strip())):
+            warnings.append(f"Kasus {kasus}: {pesan} - mohon cek manual (tidak diubah).")
+
     return warnings
+
+
+def _cek_header_tampil(header_7c):
+    """Daftar masalah pada Header yang tampil di Lampiran 7C:
+    value kosong, kutip tidak berpasangan, atau key mengandung spasi."""
+    masalah = []
+    for baris in (header_7c or "").split("\n")[1:-1]:
+        item = re.sub(r'^\s*"', "", baris.rstrip())
+        item = re.sub(r'",?$', "", item)
+        if "=" not in item:
+            continue                      # sudah dinotifikasi di (5)
+        key, val = item.split("=", 1)
+        nama = key.strip()[:30] or "(tanpa nama)"
+        if not val.strip():
+            masalah.append(f"Header '{nama}' value-nya kosong")
+        if (item.count('"') % 2) or (item.count("\u201c") != item.count("\u201d")):
+            masalah.append(f"Header '{nama}' tanda kutipnya tidak berpasangan")
+        if " " in key.strip():
+            masalah.append(f"Nama header '{nama}' mengandung spasi")
+    return masalah
 
 
 def _iter_header_items(headers_raw):

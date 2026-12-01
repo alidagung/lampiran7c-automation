@@ -372,3 +372,26 @@ class TestContohUserHeaderMapDanKutipMiring:
         t = f"URL:\nhttps://x\n\nHeaders:\n{self.HDR}\n\nRequest Body:\n{self.BODY}\n\nResponse:\n{{\"a\":1}}"
         w = m.detect_anomalies({"nomor_kasus_tes": "1.1", "hasil_aktual": "Berhasil", "remarks": t})
         assert any("kutip miring" in x for x in w)
+
+
+class TestNotifikasiHeader:
+    def _w(self, h):
+        t = 'URL:\nhttps://x\n\nHeaders:\n' + h + '\n\nRequest Body:\n{"a":1}\n\nResponse:\n{"b":1}'
+        return m.detect_anomalies({"nomor_kasus_tes": "1.1", "hasil_aktual": "Berhasil", "remarks": t})
+
+    def test_value_kosong(self):
+        assert any("value-nya kosong" in x for x in self._w("Content-Type: \nX-A: b"))
+
+    def test_kutip_tidak_berpasangan(self):
+        assert any("tidak berpasangan" in x for x in self._w('Content-Type=application/json\n"X-PARTNER-ID=abc'))
+
+    def test_key_berspasi(self):
+        assert any("mengandung spasi" in x for x in self._w("Content Type: a\nX-A: b"))
+
+    def test_header_normal_tanpa_notifikasi(self):
+        assert self._w("Content-Type: application/json\nX-A: b") == []
+
+    def test_data_tidak_diubah(self):
+        t = 'URL:\nhttps://x\n\nHeaders:\nContent-Type: \n"X-A=b\n\nRequest Body:\n{"a":1}\n\nResponse:\n{"b":1}'
+        req, _ = m.split_request_response(t)
+        assert '"Content-Type="' in req and '""X-A=b"' in req
