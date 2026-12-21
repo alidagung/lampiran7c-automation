@@ -141,3 +141,36 @@ class TestDisplayNoPenomoranLampiran:
         w = detect_anomalies(_row("7.2", "Berhasil", remarks), display_no="6.2")
         assert any("6.2" in x for x in w)
         assert all("7.2" not in x for x in w)
+
+
+CURL_REMARKS = (
+    "curl --request POST \\\n"
+    "  --url https://ob.example/snap/v1.3/balance-inquiry \\\n"
+    "  --header 'Authorization:  Bearer abc=' \\\n"
+    "  --header 'X-TIMESTAMP: 2026-12-03T13:16:25+07:00' \\\n"
+    "  --data '{\n  \"partnerReferenceNo\": \"INQ1\",\n  \"accountNo\": \"102\"\n}'\n\n"
+    "Response:\n\n{\n  \"responseCode\": \"4011101\",\n  \"responseMessage\": \"Invalid token (B2B)\"\n}"
+)
+
+
+class TestRemarksCurl:
+    def test_curl_dipecah_seperti_format_biasa(self):
+        import main
+        req, resp = main.split_request_response(CURL_REMARKS)
+        assert req.startswith("URL Endpoint:\nhttps://ob.example/snap/v1.3/balance-inquiry\n")
+        assert '"Authorization=Bearer abc="' in req
+        assert '"X-TIMESTAMP=2026-12-03T13:16:25+07:00"' in req
+        assert 'Request Body:\n{\n  "partnerReferenceNo": "INQ1",' in req
+        assert "curl" not in req and "--" not in req
+        assert resp == 'Response Body:\n{"responseCode":"4011101","responseMessage":"Invalid token (B2B)"}'
+
+    def test_curl_tanpa_anomali(self):
+        import main
+        row = {"nomor_kasus_tes": "1.1", "hasil_aktual": "Berhasil", "remarks": CURL_REMARKS}
+        assert main.detect_anomalies(row) == []
+
+    def test_curl_tanpa_baris_kosong_sebelum_response(self):
+        import main
+        t = CURL_REMARKS.replace("}'\n\nResponse:\n\n", "}'\nResponse:\n")
+        req, resp = main.split_request_response(t)
+        assert "Request Body:" in req and resp.startswith("Response Body:")
