@@ -54,6 +54,15 @@ class TestLampiran7A:
         for v in PEN.values():
             assert v in txt
 
+    def test_nomor_surat_setelah_judul_bold_tengah(self):
+        doc = L7.build_lampiran_7a(date(2026, 7, 30), PEN, "SM-26-08-002-BSS-IS")
+        paras = doc.paragraphs
+        i = next(i for i, p in enumerate(paras) if "BANK SAHABAT SAMPOERNA" in p.text)
+        p = paras[i + 1]
+        assert p.text == "No. SM-26-08-002-BSS-IS"
+        assert p.alignment == paras[i].alignment and p.runs[0].bold
+        assert paras[i + 2].text == ""   # baris kosong pemisah tetap ada
+
     def test_tetap_portrait(self):
         doc = L7.build_lampiran_7a(date(2026, 1, 5), PEN)
         assert doc.sections[0].orientation == WD_ORIENT.PORTRAIT

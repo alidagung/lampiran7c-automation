@@ -4,8 +4,7 @@ Lampiran 7A & 7B ASPI (Berita Acara Uji Fungsionalitas)
 Sama seperti Lampiran 5/6, dokumen dibuat dari TEMPLATE resmi (templates/) dan
 hanya bagian yang berubah yang diganti:
 
-  Lampiran 7A : kalimat hari/tanggal pengujian, penandatangan
-                (tidak ada nomor surat)
+  Lampiran 7A : nomor surat, kalimat hari/tanggal pengujian, penandatangan
   Lampiran 7B : Pengguna Layanan (nama PT mitra), isian Ѵ / X, dan Sub API
                 yang digunakan (hasil validasi UAT Script)
 
@@ -15,15 +14,17 @@ agar urutannya seragam dengan Lampiran 5B & 6B. Isian Ѵ/X tetap dicocokkan
 berdasarkan NAMA Sub API.
 """
 
+import copy
 from datetime import date
 
 from docx import Document
 from docx.table import _Cell
+from docx.text.paragraph import Paragraph
 
 from lampiran5 import (
     TEMPLATE_DIR, PRODUK_DIDUKUNG, TANDA_SESUAI, TANDA_BELUM, BARIS_DATA_MULAI,
     SUB_API_TSI, format_tanggal_pengujian, _replace_regex, _set_cell_text, _unique_cells,
-    _cari_paragraf, _to_bytes, nama_file_aman, _set_landscape, _rapikan_tabel,
+    _cari_paragraf, _to_bytes, read_nomor_referensi, nama_file_aman, _set_landscape, _rapikan_tabel,
     saring_sub_api, pilih_sub_api, resolve_sub_api,
     daftar_sub_api as _daftar_sub_api_5,
 )
@@ -97,8 +98,32 @@ def _tanda_per_nama(tanda):
 # PEMBUAT DOKUMEN
 # ============================================================
 
-def build_lampiran_7a(tanggal, penandatangan):
+def _isi_nomor_surat(doc, nomor_surat):
+    """
+    Template 7A tidak punya baris nomor surat. Baris "No. <nomor>" (tebal, tengah,
+    seperti 5A) disisipkan tepat setelah baris "PT BANK SAHABAT SAMPOERNA".
+    Nomor kosong -> template dibiarkan apa adanya.
+    """
+    nomor = (nomor_surat or "").strip()
+    if not nomor:
+        return
+    paras = doc.paragraphs
+    idx = next((i for i, p in enumerate(paras) if "BANK SAHABAT SAMPOERNA" in p.text.upper()), None)
+    if idx is None:
+        return
+    baru = copy.deepcopy(paras[idx]._p)
+    paras[idx]._p.addnext(baru)
+    p = Paragraph(baru, paras[idx]._parent)
+    for r in list(p.runs):
+        r._r.getparent().remove(r._r)
+    run = p.add_run(f"No. {nomor}")
+    run.bold = True
+    p.alignment = paras[idx].alignment
+
+
+def build_lampiran_7a(tanggal, penandatangan, nomor_surat=""):
     doc = Document(str(TEMPLATE_7A))
+    _isi_nomor_surat(doc, nomor_surat)
     p_tgl = _cari_paragraf(doc, r"Pada hari")
     if p_tgl is not None:
         _replace_regex(
@@ -145,7 +170,7 @@ def build_lampiran_7b(pengguna_layanan, tanda=None, layanan_tampil=None, sub_api
 
 def convert_lampiran_7_bytes(source, product_key, penandatangan, pengguna_layanan,
                              tanda=None, tanggal=None, layanan_tampil=None,
-                             sub_api_tampil=None):
+                             sub_api_tampil=None, nomor_surat=None):
     """
     Buat Lampiran 7A & 7B (bytes).
 
@@ -158,18 +183,20 @@ def convert_lampiran_7_bytes(source, product_key, penandatangan, pengguna_layana
         tanggal         : date; default hari ini
         layanan_tampil  : Layanan API 7B (semua Sub API-nya)
         sub_api_tampil  : Sub API 7B; keduanya None = hasil validasi UAT Script
+        nomor_surat     : override manual; default = Nomor Referensi di UAT Script
 
     Returns:
-        dict {pengguna, tanggal, layanan, sub_api, a_bytes, a_name, b_bytes, b_name}
+        dict {pengguna, nomor_surat, tanggal, layanan, sub_api, a_bytes, a_name, b_bytes, b_name}
         atau None bila produk belum didukung.
     """
     if product_key not in PRODUK_DIDUKUNG:
         return None
     tanggal = tanggal or date.today()
     pengguna = (pengguna_layanan or "").strip() or read_nama_pengguna(source)
+    nomor = (nomor_surat or "").strip() or read_nomor_referensi(source)
     sub_tampil = resolve_sub_api(source, layanan_tampil, sub_api_tampil)
 
-    doc_a = build_lampiran_7a(tanggal, penandatangan)
+    doc_a = build_lampiran_7a(tanggal, penandatangan, nomor)
     doc_b = build_lampiran_7b(pengguna, tanda, sub_api_tampil=sub_tampil)
     rows = daftar_sub_api()
     layanan = []
@@ -179,6 +206,7 @@ def convert_lampiran_7_bytes(source, product_key, penandatangan, pengguna_layana
     akhiran = f" - {nama_file_aman(pengguna)}" if pengguna else ""
     return {
         "pengguna": pengguna,
+        "nomor_surat": nomor,
         "tanggal": tanggal,
         "layanan": layanan,
         "sub_api": [r["sub_api"] for r in rows if r["sub_api"] in sub_tampil],
