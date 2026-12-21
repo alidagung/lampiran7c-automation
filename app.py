@@ -607,7 +607,7 @@ with st.container(border=True):
                 help="Otomatis dari judul UAT Script; bisa diedit.")
         if m2 is not None:
             with m2:
-                nomor_surat = st.text_input("Nomor surat (5A/5B)", value=analisa["nomor"],
+                nomor_surat = st.text_input("Nomor surat (5A/5B/7A)", value=analisa["nomor"],
                                             key=f"nomor_{sig}", help="Otomatis dari Nomor Referensi UAT Script.")
         with m3:
             tanggal_uji = st.date_input(
@@ -678,7 +678,8 @@ with st.container(border=True):
                     tanda=tanda, sub_api_tampil=sub_api_tampil, tanggal=tanggal_uji)
                 lamp7 = lampiran7.convert_lampiran_7_bytes(
                     file_bytes, product_key, penandatangan, pengguna,
-                    tanda=tanda, sub_api_tampil=sub_api_tampil, tanggal=tanggal_uji)
+                    tanda=tanda, sub_api_tampil=sub_api_tampil, tanggal=tanggal_uji,
+                    nomor_surat=nomor_surat)
                 nama_pt = (pengguna or "").strip() or (analisa["pengguna"] if analisa else "")
             st.session_state.hasil = {
                 "sig": sig, "produk": product_key, "stats": stats, "warnings": warnings,
@@ -730,7 +731,7 @@ with st.container(border=True):
         if hasil.get("lamp7"):
             l7 = hasil["lamp7"]
             lampiran += [
-                ("🧾", "7A", "Berita acara uji fungsionalitas.",
+                ("🧾", "7A", f"Berita acara uji fungsionalitas · No. {l7['nomor_surat'] or '-'}",
                  beri_waktu(l7["a_name"]), l7["a_bytes"]),
                 ("✅", "7B", f"Matriks uji fungsionalitas · {len(l7['sub_api'])} Sub API",
                  beri_waktu(l7["b_name"]), l7["b_bytes"]),
