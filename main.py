@@ -523,12 +523,70 @@ _INLINE_MARKER_REGEX = re.compile(
 )
 
 
+# Remarks berisi perintah curl (salinan dari full log), mis.
+#   curl --request POST \\
+#     --url https://host/path \\
+#     --header 'Key: Value' \\
+#     --data '{...}'
+#   Response: {...}
+_CURL_AWAL_RE = re.compile(r"(?im)^[ \t]*curl\b")
+_CURL_AKHIR_RE = re.compile(r"(?im)^[ \t]*response(?:[ \t]+body)?[ \t]*:?[ \t]*(?=$|[{\[])")
+_CURL_URL_RE = re.compile(r"(?:--url|--location)?[ \t]*['\"]?(https?://[^\s'\"\\]+)")
+_CURL_HEADER_RE = re.compile(r"(?:--header|-H)[ \t]+(?:'([^']*)'|\"([^\"]*)\")")
+_CURL_DATA_RE = re.compile(r"(?:--data-raw|--data-binary|--data-urlencode|--data|-d)[ \t]+(['\"])")
+
+
+def _curl_ke_label(text):
+    """
+    Ubah Remarks berformat curl menjadi format berlabel standar
+    (URL: / Headers: / Request Body: / Response:) agar diproses parser biasa.
+    Isi URL, value header, body, dan response disalin APA ADANYA. Teks tanpa
+    perintah curl dikembalikan tanpa perubahan.
+    """
+    m_awal = _CURL_AWAL_RE.search(text)
+    if not m_awal:
+        return text
+    m_akhir = _CURL_AKHIR_RE.search(text, m_awal.end())
+    curl = text[m_awal.start():m_akhir.start() if m_akhir else len(text)]
+    sisa = text[m_akhir.start():] if m_akhir else ""
+    awal = text[:m_awal.start()]
+
+    # --data: isi di antara kutip pembuka dan kutip penutup TERAKHIR perintah
+    body = ""
+    m_data = _CURL_DATA_RE.search(curl)
+    if m_data:
+        kutip = m_data.group(1)
+        akhir = curl.rfind(kutip)
+        if akhir > m_data.end():
+            body = curl[m_data.end():akhir]
+        else:
+            body = curl[m_data.end():]
+        curl = curl[:m_data.start()]
+
+    m_url = _CURL_URL_RE.search(curl)
+    url = m_url.group(1) if m_url else ""
+    headers = [a if a is not None else b for a, b in _CURL_HEADER_RE.findall(curl)]
+
+    bagian = []
+    if url:
+        bagian.append(f"URL:\n{url}")
+    if headers:
+        bagian.append("Headers:\n" + "\n".join(h.strip() for h in headers))
+    if body.strip():
+        bagian.append(f"Request Body:\n{body.strip()}")
+    hasil = "\n\n".join(bagian)
+    if sisa:
+        hasil += "\n\n" + sisa.strip()
+    return (awal.rstrip() + "\n\n" if awal.strip() else "") + hasil
+
+
 def _normalize_inline_markers(text):
     """
     Sisipkan newline sebelum penanda blok yang menempel di akhir baris
     sebelumnya, contoh: '...}Response body: {...}' -> '...}\nResponse body: {...}'.
     Ini membuat parser per-baris dapat mengenalinya sebagai label.
     """
+    text = _curl_ke_label(text)
     text = _INLINE_MARKER_REGEX.sub("\n", text)
     return _fix_response_label(text)
 
