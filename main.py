@@ -338,11 +338,13 @@ def nama_pt_dari_judul(judul):
         -> "PT Ezeelink Indonesia"
       "<... PT Sender Integrasi Digital (Kirimo) (SM-26-07-004-BSS-IS)>"
         -> "PT Sender Integrasi Digital"
-    Hanya NAMA PT yang diambil: nomor SM dan semua keterangan dalam kurung
-    (singkatan / nama brand) dibuang. Mengembalikan "" bila tidak ada "PT".
+    Hanya NAMA mitra yang diambil: nomor SM dan semua keterangan dalam kurung
+    (singkatan / nama brand) dibuang. Dikenali yang diawali PT, BPR, CV, KSP,
+    atau Koperasi (mis. "BPR Karyajatnika Sadaya (BPR KS)" -> "BPR Karyajatnika
+    Sadaya"). Mengembalikan "" bila tidak ada.
     """
     teks = re.sub(r"\s+", " ", str(judul or "").replace("<", " ").replace(">", " ")).strip()
-    m = re.search(r"\bPT\b.*$", teks)
+    m = re.search(r"\b(?:PT|BPR|CV|KSP|Koperasi)\b.*$", teks)
     if not m:
         return ""
     nama = m.group(0).strip()

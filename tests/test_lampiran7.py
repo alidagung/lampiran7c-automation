@@ -150,3 +150,13 @@ class TestTanggalCustomSemuaLampiranA:
             assert r["tanggal"] == tgl
             teks = "\n".join(p.text for p in Document(io.BytesIO(r["a_bytes"])).paragraphs)
             assert harap in teks
+
+
+def test_nama_mitra_bpr_dan_pt():
+    import main
+    f = main.nama_pt_dari_judul
+    assert f("<Penambahan Layanan Virtual Account & Fund Transfer Host to Host "
+             "BPR Karyajatnika Sadaya (BPR KS)>") == "BPR Karyajatnika Sadaya"
+    assert f("<Penambahan Layanan QRIS PT Sender Integrasi Digital (Kirimo) (SM-26-07-004-BSS-IS)>") \
+        == "PT Sender Integrasi Digital"
+    assert f("<Penambahan Layanan X>") == ""
